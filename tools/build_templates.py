@@ -72,8 +72,14 @@ def representatives(items):
     return chosen
 
 
-def main(path):
-    samples = load(path)
+def joined(strokes):
+    """The letter as drawn without lifting: the moves between strokes become ink, and dots are left out."""
+    height = max(np.ptp(np.concatenate(strokes), axis=0).max(), 1e-6)
+    whole = [s for s in strokes if np.ptp(s, axis=0).max() > 0.12 * height]
+    return np.concatenate(whole or strokes)
+
+
+def write_templates(samples, name):
     blob = bytearray()
     for char in sorted({s[0] for s in samples}):
         train = [(normalize(s[2]), len(s[2])) for s in samples if s[0] == char and s[1].startswith("trn")]
@@ -81,7 +87,13 @@ def main(path):
             t, strokes = train[j]
             blob += bytes([ord(char.upper()), strokes])
             blob += np.rint(t * [254, 254, 127, 127]).astype(np.int8).tobytes()
-    (ROOT / "main/res/raw/letters.bin").write_bytes(blob)
+    (ROOT / "main/res/raw" / name).write_bytes(blob)
+
+
+def main(path):
+    samples = load(path)
+    write_templates(samples, "letters.bin")
+    write_templates([(c, w, [joined(strokes)]) for c, w, strokes in samples], "joined.bin")
 
     lines = []
     for char, session, strokes in samples:
@@ -89,7 +101,7 @@ def main(path):
             ink = ";".join(" ".join(str(int(v)) for v in s.ravel()) for s in strokes)
             lines.append(f"{char}\t{ink}\n")
     (ROOT / "test/resources/handwriting.tsv").write_text("".join(lines))
-    print(f"{len(blob)} template bytes, {len(lines)} test drawings")
+    print(f"{len(lines)} test drawings")
 
 
 main(sys.argv[1])

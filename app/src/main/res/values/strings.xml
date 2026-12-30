@@ -13,7 +13,7 @@
     <string name="teach_progress">Draw “%1$s” your way\n%2$d of %3$d</string>
     <string name="teach_straight">Straight lines are already used for swipes. Try another shape.</string>
     <string name="teach_lookalike">This looks a lot like “%1$s”, so the two may get mixed up</string>
-    <string name="intro">Draw the first letters of an app’s name. Results appear as you draw, most used first, and the top one opens when you stop. Tap another result to open that instead, or tap empty space to cancel.</string>
+    <string name="intro">Draw the first letters of an app’s name without lifting your finger, on top of each other or side by side. Lift to open the top app. To open another, slide up to it and lift there. Slide back off the list to cancel.</string>
     <string name="add_widget">Add widget to home screen</string>
     <string name="add_another">Add another widget</string>
     <string name="add_by_hand">Long-press your home screen, choose Widgets, then Letter Launch</string>
@@ -48,7 +48,8 @@
     <string name="usage_on">Ranking by phone-wide app use</string>
     <string name="usage_title">Rank by how often you use apps</string>
     <string name="usage_why">Without this, only apps you open from Letter Launch count, so the order takes a while to settle. With usage access, it also counts how often you opened each app over the last few days. This stays on your phone.</string>
-    <string name="wait">Open the top app %1$.1f seconds after you lift your finger</string>
+    <string name="wait">Wait %1$.1f seconds after you lift your finger, so letters can have separate strokes</string>
+    <string name="wait_none">Open as soon as you lift your finger. Move the slider to allow separate strokes instead.</string>
     <string name="no_match">No match</string>
     <string name="menu_apps">All apps</string>
     <string name="menu_settings">Letter Launch settings</string>

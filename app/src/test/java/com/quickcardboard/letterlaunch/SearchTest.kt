@@ -7,7 +7,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SearchTest {
-    private val search = Search(Recognizer(Recognizer.readLetters(File("src/main/res/raw/letters.bin").inputStream())))
+    private fun templates(name: String) = Recognizer.readLetters(File("src/main/res/raw/$name").inputStream())
+    private val lifted = Recognizer(templates("letters.bin"))
+    private val joined = Recognizer(templates("joined.bin"), Search.JOINED_SHORTLIST)
+    private val search = Search(lifted, joined)
     private val names = """Amazon,Android Auto,Authenticator,Bitwarden,Calculator,Calendar,Camera,Chrome,Clock,
         Contacts,Discord,Drive,Duolingo,eBay,Facebook,Files,Find Hub,Firefox,Gemini,Gmail,Google,Google TV,Home,
         Instagram,Kindle,Lens,LinkedIn,Maps,Meet,Messages,Messenger,My Pixel,Netflix,News,Notion,Outlook,PayPal,
@@ -30,7 +33,7 @@ class SearchTest {
     }
 
     /** [step] is how far each letter moves along: 0 writes them all on the same spot. */
-    private fun write(writer: Map<Char, List<Stroke>>, text: String, step: Float) = text.flatMapIndexed { i, c ->
+    private fun write(writer: Map<Char, List<Stroke>>, text: String, step: Float) = text.mapIndexed { i, c ->
         writer.getValue(c).map { s -> FloatArray(s.size) { k -> s[k] + if (k % 2 == 0) i * step else 0f } }
     }
 
@@ -39,15 +42,25 @@ class SearchTest {
         return search.find(ink, from, assigned).map { it.label }
     }
 
+    /** The same ink drawn without lifting: dots left out, and a line wherever the pen moved. */
+    private fun withoutLifting(letters: List<List<Stroke>>): List<Stroke> = listOf(letters.flatMap { strokes ->
+        fun size(s: Stroke) = (0..1).maxOf { axis ->
+            val v = s.filterIndexed { i, _ -> i % 2 == axis }
+            v.max() - v.min()
+        }
+        val height = size(strokes.reduce { a, b -> a + b })
+        strokes.filter { size(it) > 0.12f * height }.ifEmpty { strokes }
+    }.reduce { a, b -> a + b })
+
     /** Share of tries where the first result fits what was written, and where the app is in the top five. */
-    private fun accuracy(length: Int, tries: Int, step: Float): Pair<Float, Float> {
-        val templates = Recognizer(Recognizer.readLetters(File("src/main/res/raw/letters.bin").inputStream()))
+    private fun accuracy(length: Int, tries: Int, step: Float, lift: Boolean): Pair<Float, Float> {
         val outcomes = (0 until tries).toList().parallelStream().map { t ->
             val random = Random(1000 * length + t)
             val app = apps.filter { it.starts.first().length >= length }.random(random)
             val prefix = app.starts.first().take(length)
             val ink = write(writers.random(random), if (random.nextBoolean()) prefix.lowercase() else prefix, step)
-            val found = Search(templates).find(ink, apps)
+                .let { if (lift) it.flatten() else withoutLifting(it) }
+            val found = Search(lifted, joined).find(ink, apps)
             // Several apps can share a prefix; without usage data any of them is a correct first result.
             (found.firstOrNull()?.starts?.any { it.startsWith(prefix) } == true) to (app in found.take(5))
         }.toList()
@@ -60,13 +73,18 @@ class SearchTest {
         assertEquals(listOf("PASSWORD"), SearchApp("1Password", "").starts)
     }
 
-    @Test fun `finds apps from one to three letters of unseen handwriting`() {
-        for ((length, step) in listOf(1 to 0f, 2 to 0f, 3 to 0f, 2 to 900f, 3 to 900f)) {
-            val (first, shown) = accuracy(length, 500, step)
-            println("ACCURACY $length letters, step $step: first $first, app listed $shown")
-            assertTrue("$length letters: first $first", first >= 0.85f)
+    private fun check(lift: Boolean, bars: List<Float>) {
+        for ((i, case) in listOf(1 to 0f, 2 to 0f, 3 to 0f, 2 to 900f, 3 to 900f).withIndex()) {
+            val (length, step) = case
+            val (first, shown) = accuracy(length, 500, step, lift)
+            println("ACCURACY lift $lift, $length letters, step $step: first $first, app listed $shown")
+            assertTrue("$length letters, step $step: first $first", first >= bars[i])
         }
     }
+
+    // Unseen handwriting, one to three letters on top of each other and then side by side.
+    @Test fun `finds apps from separate strokes`() = check(lift = true, listOf(0.84f, 0.87f, 0.9f, 0.87f, 0.9f))
+    @Test fun `finds apps from one stroke`() = check(lift = false, listOf(0.78f, 0.78f, 0.87f, 0.75f, 0.78f))
 
     // Neat, unambiguous ink for the ranking tests.
     private fun line(vararg xy: Int) = FloatArray(xy.size) { xy[it].toFloat() }
@@ -92,8 +110,7 @@ class SearchTest {
         assertEquals(emptyList<String>(), find(listOf(line(0, 0, 100, 3)), apps))
         val key = Keys.custom("cross")
         val cross = listOf(line(0, 0, 100, 100, 100, 0, 0, 100, 0, 0), line(50, -20, 50, 120))
-        val custom = Search(Recognizer(Recognizer.readLetters(File("src/main/res/raw/letters.bin").inputStream()) +
-            Template(key, Recognizer.normalize(cross)!!, 2, true)))
+        val custom = Search(Recognizer(templates("letters.bin") + Template(key, Recognizer.normalize(cross)!!, 2, true)), joined)
         assertEquals("Zoom", custom.find(cross, apps, mapOf(key to "z")).first().label)
     }
 

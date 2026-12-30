@@ -11,13 +11,12 @@ import android.view.MotionEvent
 import android.view.View
 import kotlin.math.hypot
 
-/** Captures ink and reports a drawing once the finger has stayed up for [pauseMs]. */
+/** Captures ink and reports a drawing once the finger has stayed up for [pauseMs]; 0 means at once. */
 @SuppressLint("ViewConstructor")
-open class InkView(context: Context) : View(context) {
+open class InkView(context: Context, private val pauseMs: () -> Int) : View(context) {
     var onDrawing: (List<Stroke>) -> Unit = {}
     var onTap: () -> Unit = {}
     var onHold: () -> Unit = {}
-    protected open val pauseMs get() = 600L
 
     private val density = resources.displayMetrics.density
     private val slop = 12 * density
@@ -37,6 +36,9 @@ open class InkView(context: Context) : View(context) {
 
     /** The ink changed. [unfinished] while the last stroke is still being drawn. */
     protected open fun onInk(strokes: List<Stroke>, unfinished: Boolean) = Unit
+
+    /** The finger lifted after drawing. True if that was dealt with, which clears the ink. */
+    protected open fun onLift(): Boolean = false
 
     /** A touch that didn't move, at [x], [y], with ink on screen. True to keep the drawing. */
     protected open fun onDot(x: Float, y: Float): Boolean = nearInk(x, y)
@@ -97,21 +99,28 @@ open class InkView(context: Context) : View(context) {
                 if (pointer < 0) return true
                 pointer = -1
                 removeCallbacks(hold)
-                if (moved) {
+                if (moved && onLift()) {
+                    clear()
+                } else if (moved) {
                     done += current.toFloatArray()
                     onInk(done.toList(), unfinished = false)
-                    postDelayed(finish, pauseMs)
+                    finishAfterPause()
                 } else if (done.isEmpty()) {
                     clear()
                     onTap()
                 } else if (onDot(current[0], current[1])) {
-                    postDelayed(finish, pauseMs)
+                    finishAfterPause()
                 } else clear()
             }
             MotionEvent.ACTION_CANCEL -> clear()
         }
         invalidate()
         return true
+    }
+
+    private fun finishAfterPause() {
+        val pause = pauseMs()
+        if (pause == 0) finish.run() else postDelayed(finish, pause.toLong())
     }
 
     /** Close enough to be the dot of an i or j rather than a tap somewhere else. */

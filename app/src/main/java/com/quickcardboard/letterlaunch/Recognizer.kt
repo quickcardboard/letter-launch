@@ -20,20 +20,30 @@ data class Match(val key: String, val score: Float)
  * Nearest-template matcher. Drawings are scaled to a unit box, then compared point-to-nearest-point,
  * with penalties for differing pen direction and drawing order. Position and size don't matter,
  * rotation does (so M and W stay different).
+ *
+ * With a [shortlist], only that many templates get the full comparison, picked by a much quicker one
+ * that assumes both were drawn in the same order.
  */
-open class Recognizer(private val templates: List<Template>) {
+class Recognizer(private val templates: List<Template>, private val shortlist: Int = templates.size) {
 
     /** Best score per key, best first; empty when nothing is close enough. */
-    open fun match(strokes: List<Stroke>): List<Match> {
+    fun match(strokes: List<Stroke>): List<Match> {
         val points = normalize(strokes) ?: return emptyList()
         val best = HashMap<String, Float>()
-        for (t in templates) {
+        for (t in candidates(points)) {
             var d = distance(points, t.points)
             if (t.personal) d -= PERSONAL_BONUS
             if (t.strokes > 0) d += STROKE_COUNT * abs(t.strokes - strokes.size)
             if (d < (best[t.key] ?: REJECT)) best[t.key] = d
         }
         return best.map { Match(it.key, it.value) }.sortedBy { it.score }
+    }
+
+    private fun candidates(points: FloatArray): List<Template> {
+        if (shortlist >= templates.size) return templates
+        val rough = FloatArray(templates.size) { roughDistance(points, templates[it].points) }
+        val limit = rough.copyOf().also { it.sort() }[shortlist]
+        return templates.filterIndexed { i, _ -> rough[i] < limit }
     }
 
     companion object {
@@ -127,7 +137,16 @@ open class Recognizer(private val templates: List<Template>) {
             return sum / (2 * N)
         }
 
-        /** Reads res/raw/letters.bin: per template, a letter byte, a stroke count, then N x (x, y, dx, dy) signed bytes. */
+        private fun roughDistance(a: FloatArray, b: FloatArray): Float {
+            var sum = 0f
+            for (i in 0 until N * 4 step 4) {
+                val x = a[i] - b[i]; val y = a[i + 1] - b[i + 1]
+                sum += sqrt(x * x + y * y) + 0.15f * (1 - a[i + 2] * b[i + 2] - a[i + 3] * b[i + 3])
+            }
+            return sum
+        }
+
+        /** Reads res/raw/letters.bin or joined.bin: per template, a letter byte, a stroke count, then N x (x, y, dx, dy) signed bytes. */
         fun readLetters(input: InputStream): List<Template> {
             val bytes = input.use { it.readBytes() }
             val record = 2 + N * 4

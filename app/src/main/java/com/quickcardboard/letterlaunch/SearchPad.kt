@@ -9,11 +9,16 @@ import android.graphics.RectF
 import android.graphics.drawable.Drawable
 import android.text.TextPaint
 import android.text.TextUtils
+import android.view.HapticFeedbackConstants
+import android.widget.Toast
 import java.util.concurrent.Executors
 
-/** Searches apps as you draw, lists them at the top, and opens the first once you stop. */
+/**
+ * Searches apps as you draw and lists them at the top. Lifting the finger opens the first, or the one
+ * under the finger after sliding up to the list.
+ */
 @SuppressLint("ViewConstructor")
-class SearchPad(context: Context) : InkView(context) {
+class SearchPad(context: Context) : InkView(context, { Store.get(context).waitMs }) {
     /** Called after an app opens. */
     var onOpened: () -> Unit = {}
 
@@ -32,13 +37,15 @@ class SearchPad(context: Context) : InkView(context) {
     private var next: (() -> Unit)? = null
     private var openWhenReady = false
 
+    /** The finger has slid into the list. From then on it picks rather than draws. */
+    private var picking = false
+    private var finger = 0f
+
     private val row = context.dp(56)
     private val margin = context.dp(16)
     private var topInset = 0
     private val shade = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(150, 0, 0, 0) }
     private val label = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
-
-    override val pauseMs get() = store.waitMs.toLong()
 
     init {
         onDrawing = { openTop() }
@@ -57,9 +64,33 @@ class SearchPad(context: Context) : InkView(context) {
     override fun onInk(strokes: List<Stroke>, unfinished: Boolean) {
         // A new drawing began before the last one could open its app, so let that one go.
         if (openWhenReady) reset()
+        val stroke = strokes.last()
+        finger = stroke.last()
+        if (picking) return invalidate()
+        val end = if (unfinished) Reach.drawingEnd(stroke, margin * 2f, margin / 2f) else null
+        if (end == null) return search(strokes, unfinished)
+        // Sliding up to the list mustn't change what's in it.
+        search(strokes.dropLast(1) + stroke.copyOf(2 * end), unfinished = true)
+        if (results.isNotEmpty() && finger < listTop() + visibleRows() * row) {
+            picking = true
+            performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        }
+    }
+
+    /** The row under the finger, or null. */
+    private fun rowAt(y: Float): Int? =
+        ((y - listTop()) / row).takeIf { it >= 0 && it < visibleRows() }?.toInt()
+
+    override fun onLift(): Boolean {
+        if (!picking) return false
+        rowAt(finger)?.let { open(results[it]) } // Sliding back out of the list cancels.
+        return true
+    }
+
+    private fun search(strokes: List<Stroke>, unfinished: Boolean) {
         val asked = ++version
         val finder = store.recognizer.let { r ->
-            search?.takeIf { recognizer === r } ?: Search(r).also { recognizer = r; search = it }
+            search?.takeIf { recognizer === r } ?: Search(r, store.joinedRecognizer).also { recognizer = r; search = it }
         }
         val apps = Apps.all
         val assigned = store.assigned()
@@ -70,7 +101,7 @@ class SearchPad(context: Context) : InkView(context) {
                 val found = finder.find(strokes, apps, assigned, unfinished)
                 post {
                     busy = false
-                    if (asked >= shownFrom) {
+                    if (asked >= shownFrom && !picking) {
                         results = found
                         searched = true
                         invalidate()
@@ -97,7 +128,8 @@ class SearchPad(context: Context) : InkView(context) {
             openWhenReady = true
             return
         }
-        results.firstOrNull()?.let(::open)
+        val top = results.firstOrNull()
+        if (top != null) open(top) else Toast.makeText(context, R.string.no_match, Toast.LENGTH_SHORT).show()
         reset()
     }
 
@@ -113,6 +145,7 @@ class SearchPad(context: Context) : InkView(context) {
 
     private fun reset() {
         openWhenReady = false
+        picking = false
         next = null
         results = emptyList()
         searched = false
@@ -122,12 +155,9 @@ class SearchPad(context: Context) : InkView(context) {
     }
 
     override fun onDot(x: Float, y: Float): Boolean {
-        val i = ((y - listTop()) / row).toInt()
-        if (y >= listTop() && i < visibleRows()) {
-            open(results[i])
-            return false
-        }
-        return super.onDot(x, y)
+        val i = rowAt(y) ?: return super.onDot(x, y)
+        open(results[i])
+        return false
     }
 
     private fun listTop() = topInset + margin / 2
@@ -149,10 +179,14 @@ class SearchPad(context: Context) : InkView(context) {
             drawLabel(canvas, context.getString(R.string.no_match), left + margin, top, right, first = false)
             return
         }
-        // The app that is about to open stands out.
-        shade.alpha = 110
-        canvas.drawRoundRect(RectF(left, top, right, top + row), round, round, shade)
-        shade.alpha = 150
+        // The app that would open now stands out.
+        val chosen = if (picking) rowAt(finger) else 0
+        if (chosen != null) {
+            shade.alpha = 110
+            val y = top + chosen * row
+            canvas.drawRoundRect(RectF(left, y, right, y + row), round, round, shade)
+            shade.alpha = 150
+        }
         val size = context.dp(36)
         for (i in 0 until rows) {
             val y = top + i * row
@@ -162,7 +196,7 @@ class SearchPad(context: Context) : InkView(context) {
                 setBounds(x, y.toInt() + inset, x + size, y.toInt() + inset + size)
                 draw(canvas)
             }
-            drawLabel(canvas, results[i].label, x + size + margin.toFloat(), y, right, first = i == 0)
+            drawLabel(canvas, results[i].label, x + size + margin.toFloat(), y, right, first = i == chosen)
         }
     }
 

@@ -79,7 +79,8 @@ class MainActivity : Activity() {
 
     private fun waitSlider() {
         val label = text(R.string.wait)
-        fun show() { label.text = getString(R.string.wait, store.waitMs / 1000f) }
+        fun show() { label.text =
+            if (store.waitMs == 0) getString(R.string.wait_none) else getString(R.string.wait, store.waitMs / 1000f) }
         show()
         list.addView(SeekBar(this).apply {
             max = 15

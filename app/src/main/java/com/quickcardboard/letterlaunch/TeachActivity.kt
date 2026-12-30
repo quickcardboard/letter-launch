@@ -22,7 +22,8 @@ class TeachActivity : Activity() {
             title.text = getString(R.string.teach_progress, store.label(key), examples.size + 1, NEEDED)
         }
         progress()
-        val pad = InkView(this).apply {
+        // Letters have to be taught the way they will be drawn.
+        val pad = InkView(this) { if (store.waitMs == 0) 0 else 600 }.apply {
             background = GradientDrawable().apply { setColor(getColor(R.color.accent_dark)); cornerRadius = dp(28).toFloat() }
             onDrawing = { strokes ->
                 val points = Recognizer.normalize(strokes)

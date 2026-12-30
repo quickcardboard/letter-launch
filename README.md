@@ -6,12 +6,16 @@ No internet permission; everything stays on the phone.
 
 ## Using it
 
-- **Letters** can go side by side or on top of each other, capital or small, in any number of strokes.
-- **Lifting your finger** starts a short wait (0.5 s, adjustable) before the top app opens. Starting
-  another stroke cancels it.
-- **Tap another result** to open that instead, or **tap empty space** to cancel.
+- **Draw without lifting**, with letters on top of each other or side by side, capital or small.
+- **Lift your finger** to open the top app.
+- **Slide up to another result** and lift there to open that instead. The list holds still while you
+  reach for it. Slide back off the list to cancel.
 - **Hold** for all apps, settings and wallpaper.
 - Swipes, your own gestures and single letters can each be assigned an app.
+
+If you'd rather lift between strokes, move the slider in settings to add a wait before the app opens.
+Starting another stroke during the wait cancels it, and you can tap a result, or tap empty space to
+cancel.
 
 "Most used" counts apps opened from Letter Launch, with older use fading over weeks. With the optional
 usage access permission it also counts how often each app was opened over the last few days.
@@ -31,14 +35,24 @@ blocks the accessibility service until you choose App info > ⋮ > Allow restric
 
 ## How drawings are read
 
-`Recognizer.kt` compares strokes with 416 example letters in `res/raw/letters.bin`. `Search.kt` doesn't
-settle on letters first: it scores every way of splitting the strokes into letters against the names of
-the installed apps, then weighs that against how often each app is used.
+`Recognizer.kt` compares ink with 416 example letters: `res/raw/letters.bin` for separate strokes and
+`res/raw/joined.bin` for letters drawn without lifting. `Search.kt` doesn't settle on letters first: it
+scores every way of cutting the ink into letters, and moves between letters, against the names of the
+installed apps, then weighs that against how often each app is used. `Reach.kt` tells sliding up to the
+list apart from drawing.
 
-Measured on 20 people's handwriting that the examples don't include, with 70 common app names and no
-usage data, the first result fits what was written 88% of the time for one letter, 90% for two and 94%
-for three. The scoring weights were chosen using 10 of those people. "Teach it my handwriting" adds
-your own examples.
+How often the first result fits what was written, on 20 people's handwriting that the examples don't
+include, with 70 common app names and no usage data:
+
+| | 1 letter | 2 letters | 3 letters |
+|---|---|---|---|
+| Without lifting, on top of each other | 88% | 86% | 90% |
+| Without lifting, side by side | | 81% | 81% |
+| Separate strokes | 86% | 90% | 94% |
+
+The people wrote separate letters; for the first two rows, the test joins them with straight lines, so
+real joined writing may differ. The scoring weights were chosen using 10 of the 20 people. "Teach it my
+handwriting" adds your own examples.
 
 ## Credits
 

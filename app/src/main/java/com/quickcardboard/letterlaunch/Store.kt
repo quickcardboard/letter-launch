@@ -9,19 +9,30 @@ import org.json.JSONArray
 class Store private constructor(private val context: Context) {
     private val prefs = context.getSharedPreferences("letterlaunch", Context.MODE_PRIVATE)
     private val usage = context.getSharedPreferences("usage", Context.MODE_PRIVATE)
-    private val letters by lazy { Recognizer.readLetters(context.resources.openRawResource(R.raw.letters)) }
     private var cached: Recognizer? = null
+    private var cachedJoined: Recognizer? = null
 
+    /** For letters drawn in separate strokes. */
     val recognizer: Recognizer
-        get() = cached ?: Recognizer(letters + samples()).also { cached = it }
+        get() = cached ?: Recognizer(builtIn(R.raw.letters) + samples()).also { cached = it }
+
+    /** For letters drawn without lifting. */
+    val joinedRecognizer: Recognizer
+        get() = cachedJoined ?: Recognizer(
+            // A letter taught in two strokes still has much the same shape in one.
+            builtIn(R.raw.joined) + samples().map { Template(it.key, it.points, personal = true) },
+            Search.JOINED_SHORTLIST,
+        ).also { cachedJoined = it }
+
+    private fun builtIn(id: Int) = Recognizer.readLetters(context.resources.openRawResource(id))
 
     var showOutline: Boolean
         get() = prefs.getBoolean("outline", false)
         set(value) = prefs.edit().putBoolean("outline", value).apply()
 
-    /** How long to wait after a stroke before opening the top app. */
+    /** How long to wait after a stroke before opening the top app. 0 means letters are joined in one stroke. */
     var waitMs: Int
-        get() = prefs.getInt("wait", 500)
+        get() = prefs.getInt("wait", 0)
         set(value) = prefs.edit().putInt("wait", value).apply()
 
     /** Key to app component, for everything assigned by hand. */
@@ -65,16 +76,19 @@ class Store private constructor(private val context: Context) {
         drawings.forEach { d -> all.put(JSONArray().also { a -> d.forEach { a.put(it.toDouble()) } }) }
         prefs.edit().putString("ink/$key", all.toString()).apply()
         cached = null
+        cachedJoined = null
     }
 
     fun forgetSamples(key: String) {
         prefs.edit().remove("ink/$key").apply()
         cached = null
+        cachedJoined = null
     }
 
     fun delete(key: String) {
         prefs.edit().remove("ink/$key").remove("name/$key").remove("app/$key").apply()
         cached = null
+        cachedJoined = null
     }
 
     private fun samples(): List<Template> = prefs.all.keys.filter { it.startsWith("ink/") }.flatMap { k ->

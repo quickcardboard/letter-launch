@@ -67,7 +67,12 @@ class MainActivity : Activity() {
             setOnCheckedChangeListener { _, on -> store.showOutline = on; PadWidget.refresh(this@MainActivity) }
         })
 
+        heading(R.string.learning)
+        text(R.string.learning_note)
+        if (store.hasLearned()) button(R.string.learning_forget) { store.forgetLearned(); render() }
+
         heading(R.string.gestures)
+        text(R.string.gestures_note)
         store.customKeys().forEach(::row)
         button(R.string.add_gesture, ::addGesture)
         heading(R.string.swipes)

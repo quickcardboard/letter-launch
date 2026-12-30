@@ -95,13 +95,15 @@ def main(path):
     write_templates(samples, "letters.bin")
     write_templates([(c, w, [joined(strokes)]) for c, w, strokes in samples], "joined.bin")
 
-    lines = []
-    for char, session, strokes in samples:
-        if session.startswith("tst") and session.endswith("-01"):
-            ink = ";".join(" ".join(str(int(v)) for v in s.ravel()) for s in strokes)
-            lines.append(f"{char}\t{ink}\n")
-    (ROOT / "test/resources/handwriting.tsv").write_text("".join(lines))
-    print(f"{len(lines)} test drawings")
+    # Each writer wrote everything twice; the second time shows whether learning from the first helps.
+    for attempt, name in [("-01", "handwriting.tsv"), ("-02", "handwriting2.tsv")]:
+        lines = []
+        for char, session, strokes in samples:
+            if session.startswith("tst") and session.endswith(attempt):
+                ink = ";".join(" ".join(str(int(v)) for v in s.ravel()) for s in strokes)
+                lines.append(f"{char}\t{ink}\n")
+        (ROOT / "test/resources" / name).write_text("".join(lines))
+        print(f"{len(lines)} test drawings in {name}")
 
 
 main(sys.argv[1])

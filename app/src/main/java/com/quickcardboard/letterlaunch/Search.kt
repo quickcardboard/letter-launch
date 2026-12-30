@@ -43,10 +43,17 @@ class Search(private val lifted: Recognizer, private val joined: Recognizer) {
         val pieces = if (single != null) cutUp(single, unfinished) else group(strokes, unfinished)
         val whole = (if (single != null) joined else lifted).match(strokes).associate { it.key to it.score }
         val swipe = Recognizer.swipe(strokes)
+        val mostUsed = apps.maxOfOrNull { it.uses } ?: 0f
         val hits = ArrayList<Hit>()
         for (app in apps) {
             var best = app.starts.minOfOrNull { spell(it, pieces, if (single != null) JOINED_LETTER else PER_LETTER, if (single != null) SEVERAL else 0f) } ?: NO_MATCH
             var uses = app.uses
+            val learned = whole[Keys.app(app.component)]
+            if (learned != null && learned < LEARNED_LIMIT && learned - LEARNED < best) {
+                best = learned - LEARNED
+                // The user has said what this drawing means, so habits don't outvote it.
+                uses = mostUsed
+            }
             for ((key, component) in assigned) {
                 if (component != app.component) continue
                 val cost = if (key == swipe) SWIPE_COST + PER_LETTER
@@ -59,6 +66,31 @@ class Search(private val lifted: Recognizer, private val joined: Recognizer) {
         return hits.filter { it.cost < closest + SPREAD }
             .sortedWith(compareBy<Hit> { it.rank }.thenBy { it.app.label.lowercase() })
             .map { it.app }
+    }
+
+    /**
+     * What to remember when the user picks [component] for a drawing, given the possible extents of
+     * its ink, most likely first. Null if the drawing was read well enough, and the app only ranked too low.
+     */
+    fun lesson(guesses: List<List<Stroke>>, component: String, apps: List<SearchApp>): List<Stroke>? {
+        val app = apps.find { it.component == component }
+        fun costs(drawing: List<Stroke>): (SearchApp) -> Float {
+            val pieces = drawing.singleOrNull()?.let { cutUp(it, false) } ?: group(drawing, false)
+            val letter = if (drawing.size == 1) JOINED_LETTER else PER_LETTER
+            val several = if (drawing.size == 1) SEVERAL else 0f
+            return { a -> a.starts.minOfOrNull { spell(it, pieces, letter, several) } ?: NO_MATCH }
+        }
+        // The app's own name is the best clue to where its last letter ended.
+        val (drawing, cost) = guesses.filter { it.isNotEmpty() }.map { it to costs(it) }
+            .minByOrNull { (_, cost) -> app?.let(cost) ?: NO_MATCH } ?: return null
+        val own = app?.let(cost) ?: NO_MATCH
+        val initials = app?.starts.orEmpty().map { it.first() }
+        // Well read means no other letter fits better. Names with the same initial get some slack, as a
+        // plain C can look a little like the start of a longer word.
+        val wellRead = own < NO_MATCH && apps.all { a ->
+            own <= cost(a) + if (a.starts.any { it.first() in initials }) SAME_INITIAL else 0f
+        }
+        return drawing.takeUnless { wellRead }
     }
 
     private class Hit(val app: SearchApp, val cost: Float, val rank: Float)
@@ -200,6 +232,12 @@ class Search(private val lifted: Recognizer, private val joined: Recognizer) {
         private const val PER_LETTER = -0.15f
         /** How strongly neat ink outweighs a habit of opening some other app. */
         private const val CERTAINTY = 45f
+
+        /** Credit for matching a learned drawing: a bit more than one letter gets. */
+        private const val LEARNED = 0.13f
+        /** Learned drawings only count when this close. */
+        private const val LEARNED_LIMIT = 0.16f
+        private const val SAME_INITIAL = 0.02f
 
         // Reading one stroke as joined letters.
         /** Most bends one letter can have. */

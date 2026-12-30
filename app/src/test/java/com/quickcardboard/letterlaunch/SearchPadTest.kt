@@ -31,7 +31,7 @@ class SearchPadTest {
         Store::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, null)
         activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val packages = shadowOf(activity.packageManager)
-        for (name in listOf("Lens", "LinkedIn", "Lyft", "Zoom", "LZ Tool", "Uber")) {
+        for (name in listOf("Lens", "LinkedIn", "Lyft", "Zoom", "LZ Pro", "Uber", "TikTok", "Calculator")) {
             val app = ComponentName("app." + name.filter { it.isLetter() }.lowercase(), "Main")
             packages.addOrUpdateActivity(ActivityInfo().apply {
                 packageName = app.packageName; this.name = app.className; nonLocalizedLabel = name; exported = true
@@ -39,13 +39,17 @@ class SearchPadTest {
             packages.addIntentFilterForActivity(app,
                 IntentFilter(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_LAUNCHER) })
         }
-        var loaded = false
-        Apps.refresh(activity) { loaded = true }
-        waitFor { loaded }
+        refresh()
         pad = SearchPad(activity)
         activity.setContentView(pad)
         pad.measure(MeasureSpec.makeMeasureSpec(400, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(800, MeasureSpec.EXACTLY))
         pad.layout(0, 0, 400, 800)
+    }
+
+    private fun refresh() {
+        var loaded = false
+        Apps.refresh(activity) { loaded = true }
+        waitFor { loaded }
     }
 
     private fun waitFor(ok: () -> Boolean) {
@@ -82,7 +86,7 @@ class SearchPadTest {
         return shadowOf(activity).nextStartedActivity?.component?.packageName
     }
 
-    // Finds Lens, Letter Launch (this app), LinkedIn, Lyft and LZ Tool, in that order.
+    // Finds Lens, Letter Launch (this app), LinkedIn, Lyft and LZ Pro, in that order.
     private val l = arrayOf(160 to 330, 160 to 470, 240 to 470)
     private val z = arrayOf(150 to 330, 245 to 330, 150 to 470, 245 to 470)
     private val lThenZ = l + z
@@ -97,11 +101,11 @@ class SearchPadTest {
 
     @Test fun `letters joined without lifting narrow the search`() {
         down(*lThenZ)
-        assertEquals("app.lztool", lift())
+        assertEquals("app.lzpro", lift())
     }
 
     @Test fun `sliding out to a result opens that one`() {
-        val expected = listOf("app.lens", "com.quickcardboard.letterlaunch", "app.linkedin", "app.lyft", "app.lztool")
+        val expected = listOf("app.lens", "com.quickcardboard.letterlaunch", "app.linkedin", "app.lyft", "app.lzpro")
         for ((i, app) in expected.withIndex()) {
             setUp()
             down(*l)
@@ -114,9 +118,7 @@ class SearchPadTest {
         down(*l)
         slide(at, spot(3))
         assertEquals("app.lyft", lift())
-        var loaded = false
-        Apps.refresh(activity) { loaded = true }
-        waitFor { loaded }
+        refresh()
         down(*l)
         assertEquals("app.lyft", lift())
     }
@@ -135,7 +137,7 @@ class SearchPadTest {
         slide(at, spot(3))
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(400))
         slide(at, spot(4))
-        assertEquals("app.lztool", lift())
+        assertEquals("app.lzpro", lift())
     }
 
     @Test fun `resting on a result and coming back opens nothing`() {
@@ -175,7 +177,7 @@ class SearchPadTest {
             down(*z)
             assertNull(lift())
             shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(1100))
-            assertEquals("app.lztool", lift())
+            assertEquals("app.lzpro", lift())
         } finally {
             Store.get(activity).waitMs = 0
         }
@@ -184,5 +186,61 @@ class SearchPadTest {
     @Test fun `an upward swipe opens nothing`() {
         down(200 to 700, 205 to 300)
         assertNull(lift())
+    }
+
+    // A plus without lifting: down, up to the left, and across.
+    private val plus = arrayOf(200 to 335, 200 to 465, 135 to 400, 265 to 400)
+    private fun rest() = shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(400))
+
+    @Test fun `a shape can be taught by choosing its app`() {
+        repeat(30) { Store.get(activity).countUse("app.tiktok/Main") }
+        refresh()
+        down(*plus)
+        slide(at, spot(Ring.MORE))
+        rest()
+        assertEquals(activity.packageName, lift())
+        // The list of all apps, answered with Calculator.
+        val picker = Robolectric.buildActivity(PickActivity::class.java).setup().get()
+        waitFor { org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog() != null }
+        val dialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
+        val list = find(dialog.window!!.decorView)!!
+        val row = (0 until list.adapter.count).first { (list.adapter.getItem(it) as SearchApp).label == "Calculator" }
+        list.performItemClick(null, row, 0)
+        assertEquals("app.calculator", shadowOf(picker).nextStartedActivity.component!!.packageName)
+        waitFor { Store.get(activity).hasLearned() }
+
+        down(*plus.map { (x, y) -> x + 6 to y + 10 }.toTypedArray())
+        assertEquals("beats an app used far more", "app.calculator", lift())
+        down(*l)
+        assertEquals("other drawings are unaffected", "app.lens", lift())
+    }
+
+    private fun find(v: android.view.View): android.widget.ListView? = v as? android.widget.ListView
+        ?: (v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { find(g.getChildAt(it)) } }
+
+    @Test fun `picking another app for a clear letter teaches nothing`() {
+        down(*l)
+        slide(at, spot(3))
+        assertEquals("app.lyft", lift())
+        Thread.sleep(300)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(false, Store.get(activity).hasLearned())
+    }
+
+    @Test fun `a long letter ending at the bottom is still a letter`() {
+        // T: the bar, back to its middle, and a stem that runs right over the dots.
+        down(130 to 300, 270 to 300, 200 to 300, 200 to 330)
+        slide(at, 200 to 500)
+        assertEquals("app.tiktok", lift())
+    }
+
+    @Test fun `only the latest drawings are kept`() {
+        val store = Store.get(activity)
+        val shape = Recognizer.normalize(listOf(floatArrayOf(0f, 0f, 50f, 90f, 100f, 0f)))!! + 1f
+        repeat(9) { store.learn("app.zoom/Main", shape) }
+        val saved = activity.getSharedPreferences("letterlaunch", 0).getString("learned/app.zoom/Main", "[]")
+        assertEquals(5, org.json.JSONArray(saved).length())
+        store.forgetLearned()
+        assertEquals(false, store.hasLearned())
     }
 }

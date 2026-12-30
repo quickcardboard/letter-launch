@@ -20,7 +20,7 @@ class Store private constructor(private val context: Context) {
     val joinedRecognizer: Recognizer
         get() = cachedJoined ?: Recognizer(
             // A letter taught in two strokes still has much the same shape in one.
-            builtIn(R.raw.joined) + samples().map { Template(it.key, it.points, personal = true) },
+            builtIn(R.raw.joined) + samples().map { Template(it.key, it.points, personal = it.personal) },
             Search.JOINED_SHORTLIST,
         ).also { cachedJoined = it }
 
@@ -91,19 +91,42 @@ class Store private constructor(private val context: Context) {
         cachedJoined = null
     }
 
-    private fun samples(): List<Template> = prefs.all.keys.filter { it.startsWith("ink/") }.flatMap { k ->
+    /** Remembers a drawing, normalized and followed by its stroke count, as meaning [component]. */
+    fun learn(component: String, drawing: FloatArray) {
+        val old = JSONArray(prefs.getString("learned/$component", "[]"))
+        val all = JSONArray()
+        for (i in maxOf(0, old.length() - KEEP + 1) until old.length()) all.put(old.get(i))
+        all.put(JSONArray().also { a -> drawing.forEach { a.put(it.toDouble()) } })
+        prefs.edit().putString("learned/$component", all.toString()).apply()
+        cached = null
+        cachedJoined = null
+    }
+
+    fun hasLearned() = prefs.all.keys.any { it.startsWith("learned/") }
+
+    fun forgetLearned() {
+        prefs.edit().apply { prefs.all.keys.filter { it.startsWith("learned/") }.forEach(::remove) }.apply()
+        cached = null
+        cachedJoined = null
+    }
+
+    private fun samples(): List<Template> = prefs.all.keys.filter { it.startsWith("ink/") || it.startsWith("learned/") }.flatMap { k ->
+        val learned = k.startsWith("learned/")
+        val key = if (learned) Keys.app(k.removePrefix("learned/")) else k.removePrefix("ink/")
         val all = JSONArray(prefs.getString(k, "[]"))
         List(all.length()) { i ->
             val a = all.getJSONArray(i)
             val points = Recognizer.N * 4
             // Samples saved by the first version have no stroke count.
-            Template(k.removePrefix("ink/"), FloatArray(points) { a.getDouble(it).toFloat() },
-                strokes = a.optInt(points), personal = true)
+            Template(key, FloatArray(points) { a.getDouble(it).toFloat() },
+                strokes = a.optInt(points), personal = !learned)
         }
     }
 
     companion object {
         private const val HALF_LIFE_DAYS = 30f
+        /** Learned drawings per app; older ones make way as handwriting changes. */
+        private const val KEEP = 5
         @SuppressLint("StaticFieldLeak") // Holds the application context.
         private var instance: Store? = null
         fun get(context: Context) = instance ?: Store(context.applicationContext).also { instance = it }

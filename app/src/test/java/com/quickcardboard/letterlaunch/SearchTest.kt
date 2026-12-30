@@ -20,16 +20,18 @@ class SearchTest {
     private val apps = names.map { SearchApp(it, it) }
 
     /** Writer -> character -> strokes. The file lists each writer's characters in the same order. */
-    private val writers: List<Map<Char, List<Stroke>>> by lazy {
+    private val writers by lazy { read("/handwriting.tsv") }
+
+    private fun read(file: String): List<Map<Char, List<Stroke>>> {
         val seen = HashMap<Char, Int>()
         val out = List(20) { HashMap<Char, List<Stroke>>() }
-        javaClass.getResourceAsStream("/handwriting.tsv")!!.bufferedReader().forEachLine { row ->
+        javaClass.getResourceAsStream(file)!!.bufferedReader().forEachLine { row ->
             val (char, ink) = row.split("\t")
             val c = char.single()
             val w = seen.merge(c, 1, Int::plus)!! - 1
             out[w][c] = ink.split(";").map { s -> s.split(" ").map(String::toFloat).toFloatArray() }
         }
-        out
+        return out
     }
 
     /** [step] is how far each letter moves along: 0 writes them all on the same spot. */
@@ -120,5 +122,37 @@ class SearchTest {
         val live = search.find(listOf(z), apps).map { it.label }
         assertEquals(find(listOf(z)), live)
         assertEquals("Zoom", live.first())
+    }
+
+    @Test fun `correcting misread handwriting helps the next time`() {
+        val plain = templates("joined.bin")
+        val again = read("/handwriting2.tsv")
+        var taught = 0; var before = 0; var after = 0; var others = 0; var othersBefore = 0; var othersAfter = 0
+        val letters = ('A'..'Z').filter { c -> apps.any { it.starts.first()[0] == c } }
+        fun drawn(from: List<Map<Char, List<Stroke>>>, w: Int, c: Char) = withoutLifting(write(from[w], c.toString(), 0f))
+        fun right(app: SearchApp?, c: Char) = app?.starts?.any { it[0] == c.uppercaseChar() } == true
+        for (w in writers.indices) for (char in letters + letters.map { it.lowercaseChar() }) {
+            val ink = drawn(writers, w, char)
+            if (right(Search(lifted, joined).find(ink, apps).firstOrNull(), char)) continue
+            val wanted = apps.first { it.starts.first()[0] == char.uppercaseChar() }
+            val lesson = Search(lifted, joined).lesson(listOf(ink), wanted.component, apps) ?: continue
+            taught++
+            val learned = Template(Keys.app(wanted.component), Recognizer.normalize(lesson)!!)
+            val wiser = Recognizer(plain + learned, Search.JOINED_SHORTLIST)
+            // The same letter, written by the same person another time.
+            val next = drawn(again, w, char)
+            if (right(Search(lifted, joined).find(next, apps).firstOrNull(), char)) before++
+            if (Search(lifted, wiser).find(next, apps).firstOrNull() == wanted) after++
+            // Their other letters.
+            for (c in letters.filter { it != char.uppercaseChar() }.shuffled(Random(taught)).take(4)) {
+                val other = drawn(again, w, c)
+                others++
+                if (right(Search(lifted, joined).find(other, apps).firstOrNull(), c)) othersBefore++
+                if (right(Search(lifted, wiser).find(other, apps).firstOrNull(), c)) othersAfter++
+            }
+        }
+        println("LEARNING $taught lessons: next time right $before -> $after; other letters $othersBefore -> $othersAfter of $others")
+        assertTrue("$before -> $after of $taught", after > before + taught / 5)
+        assertTrue("other letters $othersBefore -> $othersAfter of $others", othersAfter > othersBefore - others / 50)
     }
 }

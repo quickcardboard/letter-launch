@@ -2,22 +2,36 @@
 
 A home screen for Android 10+ with nothing on it. Draw the first letters of an app's name on the
 wallpaper: matches appear as you draw, most used first, and the top one opens when you stop.
-No internet permission; everything stays on the phone.
+The app has no internet permission. If Android's own backup is on, it includes the app's settings, app
+use and learned drawings, so they move to a new phone.
 
 ## Using it
 
 - **Draw without lifting**, with letters on top of each other or side by side, capital or small.
 - **A ring of matching apps** circles the drawing: the best at 12 o'clock and largest, then smaller down
-  both sides. The name of the app that would open is at the bottom.
+  both sides. The name of the app that would open is above it.
 - **Lift your finger** to open the top app.
 - **Slide out to another app** and lift there to open that instead. The ring holds still while you do.
   Rest on an app, then slide back in and lift, to cancel.
+- **Slide down to the dots and pause** to choose any other app.
 - **Hold** for all apps, settings and wallpaper.
 - Swipes, your own gestures and single letters can each be assigned an app.
 
 If you'd rather lift between strokes, move the slider in settings to add a wait before the app opens.
 Starting another stroke during the wait cancels it, and you can tap an app, or tap empty space to
 cancel.
+
+### Learning
+
+When a drawing is misread and you slide to the right app, or choose it from the dots, the drawing is
+remembered for that app. This works for any shape, such as a plus for a calculator. Choosing a
+lower-ranked app for a letter that was read correctly teaches nothing, but does count as use. The latest
+five drawings per app are kept, and settings has a button to forget them.
+
+In the unit test, 20 people's misread letters are corrected once each. Their second attempt at the same
+letter then opens the right app 85% of the time, up from 46%, and their other letters are read as well as before.
+
+### Ranking
 
 "Most used" counts apps opened from Letter Launch, with older use fading over weeks. With the optional
 usage access permission it also counts how often each app was opened over the last few days.

@@ -98,7 +98,7 @@ object Apps {
         return opens
     }
 
-    fun pick(activity: Activity, title: String, onPick: (SearchApp) -> Unit) = refresh(activity) {
+    fun pick(activity: Activity, title: String, onClose: () -> Unit = {}, onPick: (SearchApp) -> Unit) = refresh(activity) {
         if (activity.isDestroyed) return@refresh
         val apps = all
         val adapter = AppAdapter(activity).apply { rows = apps }
@@ -122,8 +122,9 @@ object Apps {
                 addView(search)
                 addView(list)
             })
-            .setNegativeButton(android.R.string.cancel, null).show()
-        list.setOnItemClickListener { _, _, i, _ -> dialog.dismiss(); onPick(adapter.rows[i]) }
+            .setNegativeButton(android.R.string.cancel, null)
+            .setOnDismissListener { onClose() }.show()
+        list.setOnItemClickListener { _, _, i, _ -> onPick(adapter.rows[i]); dialog.dismiss() }
     }
 }
 

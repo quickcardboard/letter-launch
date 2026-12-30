@@ -12,5 +12,7 @@ object Keys {
     fun letter(c: Char) = "letter:$c"
     fun letterOf(key: String): Char? = key.removePrefix("letter:").takeIf { it != key }?.single()
     fun custom(id: String) = "custom:$id"
+    /** For drawings learned as meaning one app. */
+    fun app(component: String) = "drawn:$component"
     fun isCustom(key: String) = key.startsWith("custom:")
 }

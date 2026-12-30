@@ -1,11 +1,12 @@
 package com.quickcardboard.letterlaunch
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ReachTest {
-    /** Points every 10 px or so through [xy]. */
     private fun ink(vararg xy: Int): Stroke {
         val out = mutableListOf(xy[0].toFloat(), xy[1].toFloat())
         for (i in 2 until xy.size step 2) for (k in 1..20) {
@@ -14,17 +15,32 @@ class ReachTest {
         }
         return out.toFloatArray()
     }
-    private fun end(s: Stroke) = Reach.drawingEnd(s, margin = 32f, wobble = 8f)
+    private fun outward(s: Stroke) = Reach.outward(s, 200f, 400f, margin = 16f, wobble = 8f)
 
-    @Test fun `leaving the top of the ink is a reach`() {
-        val s = ink(100, 400, 100, 600, 200, 600, 200, 100)
-        val end = end(s)!!
-        assertEquals("cut where the finger passed the top of the L", 400f, s[2 * end + 1], 30f)
+    @Test fun `leaving the ink behind is a reach`() {
+        assertTrue("L then up", outward(ink(160, 330, 160, 470, 240, 470, 200, 260)))
+        assertTrue("L then right", outward(ink(160, 330, 160, 470, 240, 470, 340, 390)))
     }
 
-    @Test fun `drawing within the letter is not`() {
-        assertNull("U", end(ink(100, 400, 120, 600, 180, 600, 200, 390)))
-        assertNull("first stroke of an N", end(ink(100, 600, 100, 100)))
-        assertNull("coming back down", end(ink(100, 400, 100, 600, 200, 100, 200, 300)))
+    @Test fun `staying within the ink is not`() {
+        assertFalse("a single line out", outward(ink(210, 390, 330, 300)))
+        assertFalse("coming back", outward(ink(160, 330, 160, 470, 240, 470, 200, 260, 200, 380)))
+    }
+
+    @Test fun `ring is largest at the top and shrinks down the sides`() {
+        val ring = Ring(400, 800, 1f)
+        assertEquals(200f, ring.x(0), 0.5f)
+        for (i in 1 until Ring.COUNT) {
+            assertTrue(ring.size(i) < ring.size(i - 1))
+            if (i > 1) assertTrue(ring.y(i) >= ring.y(i - 1) - 0.5f)
+        }
+        for (i in 0 until Ring.COUNT) assertEquals(i, ring.at(ring.x(i), ring.y(i), Ring.COUNT))
+        // It follows the ink, but only as far as it fits.
+        assertEquals(300f, Ring(400, 800, 1f, inkY = 300f).cy, 0.5f)
+        val high = Ring(400, 800, 1f, inkY = 0f)
+        assertEquals(8f, high.y(0) - high.size(0) / 2, 1f)
+        assertNull("inside", ring.at(200f, 360f, Ring.COUNT))
+        assertNull("open bottom", ring.at(200f, 560f, Ring.COUNT))
+        assertNull("no such result", ring.at(ring.x(3), ring.y(3), 1))
     }
 }

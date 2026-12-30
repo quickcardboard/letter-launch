@@ -1,29 +1,31 @@
 package com.quickcardboard.letterlaunch
 
+import kotlin.math.hypot
 import kotlin.math.max
-import kotlin.math.min
 
-/** Tells sliding up to the results apart from drawing. */
+/** Tells reaching out for a result apart from drawing. */
 object Reach {
     /**
-     * When the finger is on its way up and has left the rest of the ink [margin] below it, the number
-     * of points that belong to the drawing; the remainder is the way to the list. Otherwise null.
-     * Small dips of up to [wobble] on the way are fine.
+     * Whether the finger is on its way out from the centre ([cx], [cy]) and has left the rest of the
+     * ink at least [margin] behind in that direction. Small dips of up to [wobble] are fine.
      */
-    fun drawingEnd(s: Stroke, margin: Float, wobble: Float): Int? {
+    fun outward(s: Stroke, cx: Float, cy: Float, margin: Float, wobble: Float): Boolean {
         val last = s.size / 2 - 1
-        // Walk back to where the rise began: the lowest point with nothing higher just before it.
+        fun distance(i: Int) = hypot(s[2 * i] - cx, s[2 * i + 1] - cy)
+        // Walk back to where the way out began: the closest point with nothing further just before it.
         var start = last
         var i = last
-        while (i >= 0 && s[2 * i + 1] > s[2 * start + 1] - wobble) {
-            if (s[2 * i + 1] > s[2 * start + 1]) start = i
+        while (i >= 0 && distance(i) < distance(start) + wobble) {
+            if (distance(i) < distance(start)) start = i
             i--
         }
-        if (i < 0) return null // Nothing but a rise: the first stroke of an N or M.
-        var top = Float.MAX_VALUE
-        for (p in 0..i) top = min(top, s[2 * p + 1])
-        if (s[2 * last + 1] > top - margin) return null
-        val leaves = (start..last).first { s[2 * it + 1] < top }
-        return max(2, leaves)
+        if (i < 0) return false // Nothing drawn yet but this one line.
+        val out = distance(last)
+        if (out <= 0f) return false
+        val ux = (s[2 * last] - cx) / out
+        val uy = (s[2 * last + 1] - cy) / out
+        var ink = -Float.MAX_VALUE
+        for (p in 0..start) ink = max(ink, (s[2 * p] - cx) * ux + (s[2 * p + 1] - cy) * uy)
+        return out > ink + margin
     }
 }

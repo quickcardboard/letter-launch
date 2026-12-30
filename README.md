@@ -7,14 +7,16 @@ No internet permission; everything stays on the phone.
 ## Using it
 
 - **Draw without lifting**, with letters on top of each other or side by side, capital or small.
+- **A ring of matching apps** circles the drawing: the best at 12 o'clock and largest, then smaller down
+  both sides. The name of the app that would open is at the bottom.
 - **Lift your finger** to open the top app.
-- **Slide up to another result** and lift there to open that instead. The list holds still while you
-  reach for it. Slide back off the list to cancel.
+- **Slide out to another app** and lift there to open that instead. The ring holds still while you do.
+  Rest on an app, then slide back in and lift, to cancel.
 - **Hold** for all apps, settings and wallpaper.
 - Swipes, your own gestures and single letters can each be assigned an app.
 
 If you'd rather lift between strokes, move the slider in settings to add a wait before the app opens.
-Starting another stroke during the wait cancels it, and you can tap a result, or tap empty space to
+Starting another stroke during the wait cancels it, and you can tap an app, or tap empty space to
 cancel.
 
 "Most used" counts apps opened from Letter Launch, with older use fading over weeks. With the optional
@@ -38,8 +40,8 @@ blocks the accessibility service until you choose App info > ⋮ > Allow restric
 `Recognizer.kt` compares ink with 416 example letters: `res/raw/letters.bin` for separate strokes and
 `res/raw/joined.bin` for letters drawn without lifting. `Search.kt` doesn't settle on letters first: it
 scores every way of cutting the ink into letters, and moves between letters, against the names of the
-installed apps, then weighs that against how often each app is used. `Reach.kt` tells sliding up to the
-list apart from drawing.
+installed apps, then weighs that against how often each app is used. `Ring.kt` places
+the results, and `Reach.kt` tells sliding out to one apart from drawing.
 
 How often the first result fits what was written, on 20 people's handwriting that the examples don't
 include, with 70 common app names and no usage data:

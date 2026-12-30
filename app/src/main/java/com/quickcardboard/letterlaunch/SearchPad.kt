@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.drawable.Drawable
+import android.os.SystemClock
 import android.text.TextPaint
 import android.text.TextUtils
 import android.view.HapticFeedbackConstants
@@ -14,8 +15,8 @@ import android.widget.Toast
 import java.util.concurrent.Executors
 
 /**
- * Searches apps as you draw and lists them at the top. Lifting the finger opens the first, or the one
- * under the finger after sliding up to the list.
+ * Searches apps as you draw and rings the drawing with them. Lifting the finger opens the best match,
+ * or the app under the finger after sliding out to it.
  */
 @SuppressLint("ViewConstructor")
 class SearchPad(context: Context) : InkView(context, { Store.get(context).waitMs }) {
@@ -37,54 +38,69 @@ class SearchPad(context: Context) : InkView(context, { Store.get(context).waitMs
     private var next: (() -> Unit)? = null
     private var openWhenReady = false
 
-    /** The finger has slid into the list. From then on it picks rather than draws. */
-    private var picking = false
-    private var finger = 0f
+    private var ring = Ring(1, 1, 1f)
+    /** The result under the finger. */
+    private var picked: Int? = null
+    /** When the finger came to rest on a result, and whether it stayed long enough to mean it. */
+    private var pickedAt = 0L
+    private var considered = false
 
-    private val row = context.dp(56)
-    private val margin = context.dp(16)
-    private var topInset = 0
-    private val shade = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(150, 0, 0, 0) }
-    private val label = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+    private val shade = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(170, 0, 0, 0) }
+    private val label = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE
+        textAlign = Paint.Align.CENTER
+        textSize = 18 * resources.displayMetrics.scaledDensity
+    }
+    private val halo = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
 
     init {
         onDrawing = { openTop() }
-        setOnApplyWindowInsetsListener { _, insets ->
-            @Suppress("DEPRECATION") // The replacement needs Android 11.
-            topInset = insets.systemWindowInsetTop
-            insets
-        }
-    }
-
-    override fun onAttachedToWindow() {
-        super.onAttachedToWindow()
-        requestApplyInsets()
     }
 
     override fun onInk(strokes: List<Stroke>, unfinished: Boolean) {
         // A new drawing began before the last one could open its app, so let that one go.
         if (openWhenReady) reset()
-        val stroke = strokes.last()
-        finger = stroke.last()
-        if (picking) return invalidate()
-        val end = if (unfinished) Reach.drawingEnd(stroke, margin * 2f, margin / 2f) else null
-        if (end == null) return search(strokes, unfinished)
-        // Sliding up to the list mustn't change what's in it.
-        search(strokes.dropLast(1) + stroke.copyOf(2 * end), unfinished = true)
-        if (results.isNotEmpty() && finger < listTop() + visibleRows() * row) {
-            picking = true
-            performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-        }
+        if (unfinished && reaching(strokes.last())) return
+        picked = null
+        surround(strokes)
+        search(strokes, unfinished)
     }
 
-    /** The row under the finger, or null. */
-    private fun rowAt(y: Float): Int? =
-        ((y - listTop()) / row).takeIf { it >= 0 && it < visibleRows() }?.toInt()
+    private fun surround(strokes: List<Stroke>) {
+        var top = Float.MAX_VALUE
+        var bottom = -Float.MAX_VALUE
+        for (s in strokes) for (i in 1 until s.size step 2) {
+            top = minOf(top, s[i])
+            bottom = maxOf(bottom, s[i])
+        }
+        ring = Ring(width, height, resources.displayMetrics.density, (top + bottom) / 2)
+    }
+
+    /** True while the finger is on its way to a result or on one, when the ring has to hold still. */
+    private fun reaching(stroke: Stroke): Boolean {
+        val x = stroke[stroke.size - 2]
+        val y = stroke.last()
+        val density = resources.displayMetrics.density
+        if (picked != null && SystemClock.uptimeMillis() - pickedAt > CONSIDER_MS) considered = true
+        // Once choosing, the way from one result to the next isn't ink.
+        val under = ring.at(x, y, results.size)
+        val choosing = considered || (picked != null && under != null)
+        val heading = choosing || (ring.towards(x, y, results.size) != null &&
+            Reach.outward(stroke, ring.cx, ring.cy, 16 * density, 8 * density))
+        val now = if (heading) under else null
+        if (now != null && now != picked) {
+            pickedAt = SystemClock.uptimeMillis()
+            performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        }
+        picked = now
+        return heading
+    }
 
     override fun onLift(): Boolean {
-        if (!picking) return false
-        rowAt(finger)?.let { open(results[it]) } // Sliding back out of the list cancels.
-        return true
+        val i = picked
+        if (i != null) open(results[i])
+        // Looking at a result and then coming back means none of them.
+        return i != null || considered
     }
 
     private fun search(strokes: List<Stroke>, unfinished: Boolean) {
@@ -101,7 +117,7 @@ class SearchPad(context: Context) : InkView(context, { Store.get(context).waitMs
                 val found = finder.find(strokes, apps, assigned, unfinished)
                 post {
                     busy = false
-                    if (asked >= shownFrom && !picking) {
+                    if (asked >= shownFrom && picked == null) {
                         results = found
                         searched = true
                         invalidate()
@@ -145,7 +161,8 @@ class SearchPad(context: Context) : InkView(context, { Store.get(context).waitMs
 
     private fun reset() {
         openWhenReady = false
-        picking = false
+        picked = null
+        considered = false
         next = null
         results = emptyList()
         searched = false
@@ -155,13 +172,10 @@ class SearchPad(context: Context) : InkView(context, { Store.get(context).waitMs
     }
 
     override fun onDot(x: Float, y: Float): Boolean {
-        val i = rowAt(y) ?: return super.onDot(x, y)
+        val i = ring.at(x, y, results.size) ?: return super.onDot(x, y)
         open(results[i])
         return false
     }
-
-    private fun listTop() = topInset + margin / 2
-    private fun visibleRows() = minOf(results.size, MAX_ROWS, maxOf(1, height * 2 / 5 / row))
 
     override fun onDraw(canvas: Canvas) {
         if (results.isNotEmpty() || searched) drawResults(canvas)
@@ -169,43 +183,28 @@ class SearchPad(context: Context) : InkView(context, { Store.get(context).waitMs
     }
 
     private fun drawResults(canvas: Canvas) {
-        val top = listTop().toFloat()
-        val rows = visibleRows()
-        val left = margin / 2f
-        val right = width - margin / 2f
-        val round = context.dp(20).toFloat()
-        canvas.drawRoundRect(RectF(left, top, right, top + maxOf(1, rows) * row), round, round, shade)
-        if (rows == 0) {
-            drawLabel(canvas, context.getString(R.string.no_match), left + margin, top, right, first = false)
-            return
-        }
-        // The app that would open now stands out.
-        val chosen = if (picking) rowAt(finger) else 0
-        if (chosen != null) {
-            shade.alpha = 110
-            val y = top + chosen * row
-            canvas.drawRoundRect(RectF(left, y, right, y + row), round, round, shade)
-            shade.alpha = 150
-        }
-        val size = context.dp(36)
-        for (i in 0 until rows) {
-            val y = top + i * row
-            val x = (left + margin).toInt()
+        val chosen = picked ?: 0
+        for (i in minOf(results.size, Ring.COUNT) - 1 downTo 0) {
+            val x = ring.x(i)
+            val y = ring.y(i)
+            // The app that would open now has a white edge, and grows under the finger.
+            val size = ring.size(i) * if (i == picked) 1.25f else 1f
+            val edge = context.dp(if (i == chosen) 4 else 3)
+            canvas.drawCircle(x, y, size / 2 + edge, if (i == chosen) halo else shade)
             icons.getOrPut(results[i].component) { Apps.icon(context, results[i].component) }?.run {
-                val inset = (row - size) / 2
-                setBounds(x, y.toInt() + inset, x + size, y.toInt() + inset + size)
+                val half = (size / 2).toInt()
+                setBounds(x.toInt() - half, y.toInt() - half, x.toInt() + half, y.toInt() + half)
                 draw(canvas)
             }
-            drawLabel(canvas, results[i].label, x + size + margin.toFloat(), y, right, first = i == chosen)
         }
+        val name = results.getOrNull(chosen)?.label ?: context.getString(R.string.no_match)
+        val fitted = TextUtils.ellipsize(name, label, ring.radius * 1.4f, TextUtils.TruncateAt.END).toString()
+        val y = minOf(ring.cy + ring.radius, height - context.dp(24).toFloat())
+        val half = label.measureText(fitted) / 2 + context.dp(16)
+        val tall = context.dp(18).toFloat()
+        canvas.drawRoundRect(RectF(ring.cx - half, y - tall, ring.cx + half, y + tall), tall, tall, shade)
+        canvas.drawText(fitted, ring.cx, y - (label.ascent() + label.descent()) / 2, label)
     }
 
-    private fun drawLabel(canvas: Canvas, text: String, x: Float, y: Float, right: Float, first: Boolean) {
-        label.textSize = (if (first) 20 else 16) * resources.displayMetrics.scaledDensity
-        label.isFakeBoldText = first
-        val fitted = TextUtils.ellipsize(text, label, right - x - margin, TextUtils.TruncateAt.END)
-        canvas.drawText(fitted.toString(), x, y + row / 2f - (label.ascent() + label.descent()) / 2, label)
-    }
-
-    private companion object { const val MAX_ROWS = 5 }
+    private companion object { const val CONSIDER_MS = 250L }
 }

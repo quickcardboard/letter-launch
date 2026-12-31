@@ -13,6 +13,7 @@ import android.text.TextUtils
 import android.view.HapticFeedbackConstants
 import android.widget.Toast
 import java.util.concurrent.Executors
+import kotlin.math.hypot
 
 /**
  * Searches apps as you draw and rings the drawing with them. Lifting the finger opens the best match,
@@ -41,8 +42,11 @@ class SearchPad(context: Context) : InkView(context, { Store.get(context).waitMs
     private var ring = Ring(1, 1, 1f)
     /** The result under the finger. */
     private var picked: Int? = null
-    /** When the finger came to rest on a result, and whether it stayed long enough to mean it. */
-    private var pickedAt = 0L
+    /** Where and since when the finger has been still. */
+    private var stillX = 0f
+    private var stillY = 0f
+    private var stillSince = 0L
+    /** The finger rested on a result, so from then on it is choosing and no longer drawing. */
     private var considered = false
     /** What was drawn before the finger set off for a result: the possible extents of the ink. */
     private var guesses: List<List<Stroke>> = emptyList()
@@ -64,8 +68,10 @@ class SearchPad(context: Context) : InkView(context, { Store.get(context).waitMs
         // A new drawing began before the last one could open its app, so let that one go.
         if (openWhenReady) reset()
         if (unfinished && reaching(strokes)) return
-        picked = null
-        if (!unfinished) guesses = listOf(strokes)
+        if (!unfinished) {
+            picked = null
+            guesses = listOf(strokes)
+        }
         // T, I and Y end on the way to the bottom, so keep searching but stop moving the ring.
         if (!sinking) surround(strokes)
         search(strokes, unfinished)
@@ -90,29 +96,33 @@ class SearchPad(context: Context) : InkView(context, { Store.get(context).waitMs
         val x = stroke[stroke.size - 2]
         val y = stroke.last()
         if (picked != null && rested()) considered = true
+        val density = resources.displayMetrics.density
+        if (hypot(x - stillX, y - stillY) > 10 * density) {
+            stillX = x
+            stillY = y
+            stillSince = SystemClock.uptimeMillis()
+        }
         // Once choosing, the way from one result to the next isn't ink.
         val under = ring.at(x, y, results.size)
-        val choosing = considered || (picked != null && under != null)
+        val choosing = considered || (picked != null && picked != Ring.MORE && under != null)
         val towards = ring.towards(x, y, results.size)
         val reach = if (choosing || towards == null) null
-            else Reach.outward(stroke, ring.cx, ring.cy, 16 * resources.displayMetrics.density)
-        sinking = reach != null && towards == Ring.MORE
-        val now = if (choosing || reach != null) under else null
-        if (now != null && now != picked) {
-            pickedAt = SystemClock.uptimeMillis()
-            if (now == Ring.MORE) postInvalidateDelayed(REST_MS + 20)
-            else performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-        }
+            else Reach.outward(stroke, ring.cx, ring.cy, 16 * density)
+        val onMore = under == Ring.MORE && picked == Ring.MORE
+        val now = if (choosing || onMore || reach != null) under else null
+        sinking = now == Ring.MORE || (reach != null && towards == Ring.MORE)
+        if (now == Ring.MORE) postInvalidateDelayed(REST_MS + 20)
+        else if (now != null && now != picked) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
         if (now != null && reach != null) guesses = listOf(reach.bend, reach.exit).distinct()
             .map { strokes.dropLast(1) + stroke.copyOf(2 * it) }
         picked = now
-        return choosing || now != null || (reach != null && !sinking)
+        return choosing || (reach != null && !sinking)
     }
 
-    private fun rested() = SystemClock.uptimeMillis() - pickedAt > REST_MS
+    private fun rested() = SystemClock.uptimeMillis() - stillSince > REST_MS
 
-    /** What would open now. Passing over [Ring.MORE] isn't enough, as letters can end there. */
-    private fun chosen(): Int? = picked?.takeIf { it != Ring.MORE || rested() }
+    /** What would open now. Passing over [Ring.MORE] isn't enough, as letters can go there. */
+    private fun chosen(): Int? = picked?.takeIf { it != Ring.MORE || considered || rested() }
 
     override fun onLift(): Boolean {
         val i = chosen()
@@ -145,9 +155,9 @@ class SearchPad(context: Context) : InkView(context, { Store.get(context).waitMs
                 val found = finder.find(strokes, apps, assigned, unfinished)
                 post {
                     busy = false
-                    if (asked >= shownFrom && picked == null) {
+                    if (asked >= shownFrom && (picked == null || picked == Ring.MORE) && !considered) {
                         results = found
-                        searched = true
+                        searched = apps.isNotEmpty()
                         invalidate()
                     }
                     if (openWhenReady && asked == version) openTop() else runNext()
@@ -207,7 +217,7 @@ class SearchPad(context: Context) : InkView(context, { Store.get(context).waitMs
     }
 
     override fun onDraw(canvas: Canvas) {
-        if (results.isNotEmpty() || searched) drawResults(canvas)
+        if (results.isNotEmpty() || searched || chosen() != null) drawResults(canvas)
         super.onDraw(canvas)
     }
 

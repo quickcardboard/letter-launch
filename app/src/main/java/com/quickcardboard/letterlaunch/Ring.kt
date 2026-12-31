@@ -38,9 +38,14 @@ class Ring(width: Int, height: Int, density: Float, inkY: Float = height / 2f) {
         return i.takeIf { abs(ANGLES[i] - angle) < WEDGE }
     }
 
-    /** The result under this point. The whole wedge out to the edge counts, not just the icon. */
-    fun at(x: Float, y: Float, count: Int): Int? = towards(x, y, count)
-        ?.takeIf { hypot(x - cx, y - cy) > radius - 0.65f * size(it) }
+    /**
+     * The result under this point. The whole wedge out to the edge counts, not just the icon. [MORE]
+     * is only its circle and what's below, as large letters end near it.
+     */
+    fun at(x: Float, y: Float, count: Int): Int? = towards(x, y, count)?.takeIf {
+        if (it == MORE) abs(x - cx) < 0.9f * size(it) && y > y(it) - 0.8f * size(it)
+        else hypot(x - cx, y - cy) > radius - 0.65f * size(it)
+    }
 
     companion object {
         private val ANGLES = floatArrayOf(0f, 45f, -45f, 84f, -84f, 118f, -118f, 180f)

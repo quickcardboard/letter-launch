@@ -234,6 +234,30 @@ class SearchPadTest {
         assertEquals("app.tiktok", lift())
     }
 
+    @Test fun `large letters drawn slowly are not mistaken for choosing`() {
+        for (tall in 200..360 step 40) {
+            setUp()
+            val c = (-45 downTo -315 step 15).map { Math.toRadians(it.toDouble()) }
+                .map { 200 + (110 * Math.cos(it)).toInt() to 400 + (tall / 2 * Math.sin(it)).toInt() }
+            touch(MotionEvent.ACTION_DOWN, c[0].first.toFloat(), c[0].second.toFloat())
+            for ((x, y) in c) {
+                touch(MotionEvent.ACTION_MOVE, x.toFloat(), y.toFloat())
+                shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100))
+            }
+            at = c.last()
+            rest() // A look at the ring before lifting.
+            assertEquals("$tall tall", "app.calculator", lift())
+        }
+    }
+
+    @Test fun `a slip while lifting from the dots still offers every app`() {
+        down(*l)
+        slide(at, spot(Ring.MORE))
+        rest()
+        slide(at, 200 to 600)
+        assertEquals(activity.packageName, lift())
+    }
+
     @Test fun `only the latest drawings are kept`() {
         val store = Store.get(activity)
         val shape = Recognizer.normalize(listOf(floatArrayOf(0f, 0f, 50f, 90f, 100f, 0f)))!! + 1f

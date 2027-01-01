@@ -40,13 +40,14 @@ class HomeActivity : Activity() {
     override fun onBackPressed() = pad.clear()
 
     private fun menu() {
-        val items = listOf(R.string.menu_apps, R.string.menu_settings, R.string.menu_wallpaper)
+        val items = listOf(R.string.menu_apps, R.string.menu_settings, R.string.menu_wallpaper, R.string.menu_photos)
         AlertDialog.Builder(this).setItems(items.map(::getString).toTypedArray()) { _, i ->
             when (i) {
                 0 -> Apps.pick(this, getString(R.string.menu_apps)) { Apps.open(this, it.component) }
                 1 -> startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                2 -> startActivity(Intent(this, WallpaperActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 else -> startActivity(Intent.createChooser(
-                    Intent(Intent.ACTION_SET_WALLPAPER), getString(R.string.menu_wallpaper)))
+                    Intent(Intent.ACTION_SET_WALLPAPER), getString(R.string.menu_photos)))
             }
         }.show()
     }

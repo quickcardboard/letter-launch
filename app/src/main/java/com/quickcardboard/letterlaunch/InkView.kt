@@ -1,13 +1,8 @@
 package com.quickcardboard.letterlaunch
 
-import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.Path
-import android.os.SystemClock
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
@@ -26,15 +21,7 @@ open class InkView(context: Context, private val pauseMs: () -> Int) : View(cont
     private var current = mutableListOf<Float>()
     private var pointer = -1
     private var moved = false
-    private val oldInk = Path()
-    private val newInk = Path()
-    /** Ink that was just cleared, on its way out. */
-    private val fading = Path()
-    private var fadingSince = 0L
-
-    // White ink over a dark edge stays visible on any wallpaper.
-    private val edge = pen(Color.BLACK, 9f)
-    private val core = pen(Color.WHITE, 5f)
+    private val trail = InkTrail(density)
 
     private val finish = Runnable { onDrawing(done.toList()); clear() }
     private val hold = Runnable { clear(); performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); onHold() }
@@ -48,14 +35,6 @@ open class InkView(context: Context, private val pauseMs: () -> Int) : View(cont
     /** A touch that didn't move, at [x], [y], with ink on screen. True to keep the drawing. */
     protected open fun onDot(x: Float, y: Float): Boolean = nearInk(x, y)
 
-    private fun pen(color: Int, width: Float) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        this.color = color
-        style = Paint.Style.STROKE
-        strokeWidth = width * density
-        strokeCap = Paint.Cap.ROUND
-        strokeJoin = Paint.Join.ROUND
-    }
-
     open fun clear() {
         removeCallbacks(finish)
         removeCallbacks(hold)
@@ -63,13 +42,7 @@ open class InkView(context: Context, private val pauseMs: () -> Int) : View(cont
         current = mutableListOf()
         pointer = -1
         moved = false
-        if (!newInk.isEmpty) {
-            fading.set(oldInk)
-            fading.addPath(newInk)
-            fadingSince = SystemClock.uptimeMillis()
-        }
-        oldInk.reset()
-        newInk.reset()
+        trail.clear()
         invalidate()
     }
 
@@ -79,16 +52,7 @@ open class InkView(context: Context, private val pauseMs: () -> Int) : View(cont
     }
 
     override fun onDraw(canvas: Canvas) {
-        // Letters are usually drawn on top of each other, so earlier strokes fade back.
-        val left = if (ValueAnimator.areAnimatorsEnabled()) 1 - (SystemClock.uptimeMillis() - fadingSince) / FADE_MS else 0f
-        if (left <= 0) fading.reset() else if (!fading.isEmpty) postInvalidateOnAnimation()
-        for ((path, strength) in listOf(fading to left.coerceIn(0f, 1f), oldInk to 0.35f, newInk to 1f)) {
-            if (path.isEmpty) continue
-            edge.alpha = (140 * strength).toInt()
-            core.alpha = (255 * strength).toInt()
-            canvas.drawPath(path, edge)
-            canvas.drawPath(path, core)
-        }
+        if (trail.draw(canvas)) postInvalidateOnAnimation()
     }
 
     @SuppressLint("ClickableViewAccessibility") // Drawing has no click equivalent.
@@ -104,8 +68,8 @@ open class InkView(context: Context, private val pauseMs: () -> Int) : View(cont
             MotionEvent.ACTION_MOVE -> {
                 val i = e.findPointerIndex(pointer)
                 if (i < 0) return true
-                for (h in 0 until e.historySize) add(e.getHistoricalX(i, h), e.getHistoricalY(i, h))
-                add(e.getX(i), e.getY(i))
+                for (h in 0 until e.historySize) add(e.getHistoricalX(i, h), e.getHistoricalY(i, h), e.getHistoricalEventTime(h))
+                add(e.getX(i), e.getY(i), e.eventTime)
                 if (moved) onInk(done + current.toFloatArray(), unfinished = true)
             }
             MotionEvent.ACTION_UP -> {
@@ -143,22 +107,19 @@ open class InkView(context: Context, private val pauseMs: () -> Int) : View(cont
         return (s.indices step 2).any { hypot(s[it] - x, s[it + 1] - y) < reach }
     }
 
-    private fun add(x: Float, y: Float) {
+    private fun add(x: Float, y: Float, time: Long) {
         if (!moved && hypot(x - current[0], y - current[1]) > slop) {
             moved = true
             removeCallbacks(hold)
-            oldInk.addPath(newInk)
-            newInk.reset()
-            newInk.moveTo(current[0], current[1])
-            for (i in 2 until current.size step 2) newInk.lineTo(current[i], current[i + 1])
+            trail.begin(current[0], current[1], time)
+            for (i in 2 until current.size step 2) trail.add(current[i], current[i + 1], time)
         }
         current += x
         current += y
-        if (moved) newInk.lineTo(x, y)
+        if (moved) trail.add(x, y, time)
     }
 
     private companion object {
         const val HOLD_MS = 600L
-        const val FADE_MS = 180f
     }
 }

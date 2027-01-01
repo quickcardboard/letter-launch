@@ -36,6 +36,11 @@ letter then opens the right app 85% of the time, up from 46%, and their other le
 "Most used" counts apps opened from Letter Launch, with older use fading over weeks. With the optional
 usage access permission it also counts how often each app was opened over the last few days.
 
+### Wallpapers
+
+Sixteen designs in eight palettes, under Settings > Wallpaper. `Wallpapers.kt` draws them at the size of the
+screen, so there are no image files; the middle is kept plain for the drawing and the ring.
+
 ### Keeping another launcher
 
 The same pad is available as a see-through widget. Android widgets only receive taps, so either tap it

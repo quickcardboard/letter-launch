@@ -67,6 +67,9 @@ class MainActivity : Activity() {
             setOnCheckedChangeListener { _, on -> store.showOutline = on; PadWidget.refresh(this@MainActivity) }
         })
 
+        heading(R.string.menu_wallpaper)
+        button(R.string.wallpaper_choose) { startActivity(Intent(this, WallpaperActivity::class.java)) }
+
         heading(R.string.learning)
         text(R.string.learning_note)
         if (store.hasLearned()) button(R.string.learning_forget) { store.forgetLearned(); render() }

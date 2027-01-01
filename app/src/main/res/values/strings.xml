@@ -13,7 +13,7 @@
     <string name="teach_progress">Draw “%1$s” your way\n%2$d of %3$d</string>
     <string name="teach_straight">Straight lines are already used for swipes. Try another shape.</string>
     <string name="teach_lookalike">This looks a lot like “%1$s”, so the two may get mixed up</string>
-    <string name="intro">Draw the first letters of an app’s name without lifting your finger, on top of each other or side by side. Matching apps circle your drawing, best at the top. Lift to open that one, or slide out to another and lift there. For any other app, slide down to the dots and pause there. Rest on an app and slide back in to cancel.</string>
+    <string name="intro">Draw the first letters of an app’s name without lifting your finger, on top of each other or side by side. Matching apps circle your drawing, best at the top. Lift to open that one, or slide out to another and lift there. For any other app, slide down to the dots and pause there. Slide to the cross to cancel.</string>
     <string name="add_widget">Add widget to home screen</string>
     <string name="add_another">Add another widget</string>
     <string name="add_by_hand">Long-press your home screen, choose Widgets, then Letter Launch</string>

@@ -52,7 +52,9 @@ class ReachTest {
         val high = Ring(400, 800, 1f, inkY = 0f)
         assertEquals(52f, high.y(0) - high.size(0) / 2, 1f)
         assertNull("inside", ring.at(200f, 360f, Ring.COUNT))
-        assertEquals(Ring.MORE, ring.at(200f, 560f, 0))
+        assertEquals(Ring.MORE, ring.at(ring.x(Ring.MORE), 560f, 0))
+        assertEquals(Ring.CANCEL, ring.at(ring.x(Ring.CANCEL), 560f, 0))
+        assertNull("the gap between them", ring.at(200f, 560f, 0))
         assertNull("no such result", ring.at(ring.x(3), ring.y(3), 1))
     }
 }

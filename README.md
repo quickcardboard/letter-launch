@@ -1,7 +1,7 @@
 # Letter Launch
 
 A home screen for Android 10+ with nothing on it. Draw the first letters of an app's name on the
-wallpaper: matches appear as you draw, most used first, and the top one opens when you stop.
+wallpaper: matches appear whenever your finger pauses, most used first, and the top one opens when you stop.
 The app has no internet permission. If Android's own backup is on, it includes the app's settings, app
 use and learned drawings, so they move to a new phone.
 
@@ -11,9 +11,9 @@ use and learned drawings, so they move to a new phone.
 - **A ring of matching apps** circles the drawing: the best at 12 o'clock and largest, then smaller down
   both sides. The name of the app that would open is above it.
 - **Lift your finger** to open the top app.
-- **Slide out to another app** and lift there to open that instead. The ring holds still while you do.
-  Rest on an app, then slide back in and lift, to cancel.
-- **Slide down to the dots and pause** to choose any other app.
+- **Slide out to another app** and lift there to open that instead. The ring only changes when your finger
+  pauses, never while it moves.
+- **Slide down to the dots and pause** to choose any other app, or **to the cross** to cancel.
 - **Hold** for all apps, settings and wallpaper.
 - Swipes, your own gestures and single letters can each be assigned an app.
 
@@ -55,7 +55,7 @@ blocks the accessibility service until you choose App info > ⋮ > Allow restric
 `res/raw/joined.bin` for letters drawn without lifting. `Search.kt` doesn't settle on letters first: it
 scores every way of cutting the ink into letters, and moves between letters, against the names of the
 installed apps, then weighs that against how often each app is used. `Ring.kt` places
-the results, and `Reach.kt` tells sliding out to one apart from drawing.
+the results, `RingPainter.kt` animates them, and `Reach.kt` tells sliding out to one apart from drawing.
 
 How often the first result fits what was written, on 20 people's handwriting that the examples don't
 include, with 70 common app names and no usage data:

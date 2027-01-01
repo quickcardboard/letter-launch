@@ -3,13 +3,7 @@ package com.quickcardboard.letterlaunch
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.RectF
-import android.graphics.drawable.Drawable
 import android.os.SystemClock
-import android.text.TextPaint
-import android.text.TextUtils
 import android.view.HapticFeedbackConstants
 import android.widget.Toast
 import java.util.concurrent.Executors
@@ -18,6 +12,9 @@ import kotlin.math.hypot
 /**
  * Searches apps as you draw and rings the drawing with them. Lifting the finger opens the best match,
  * or the app under the finger after sliding out to it.
+ *
+ * The ring only changes when the finger pauses. While it moves, nothing under it may move or change,
+ * as it could be on its way to an app.
  */
 @SuppressLint("ViewConstructor")
 class SearchPad(context: Context) : InkView(context, { Store.get(context).waitMs }) {
@@ -31,7 +28,6 @@ class SearchPad(context: Context) : InkView(context, { Store.get(context).waitMs
 
     private var results: List<SearchApp> = emptyList()
     private var searched = false
-    private val icons = HashMap<String, Drawable?>()
 
     /** Counts changes to the ink, so late answers to old ink are dropped. */
     private var version = 0
@@ -46,19 +42,16 @@ class SearchPad(context: Context) : InkView(context, { Store.get(context).waitMs
     private var stillX = 0f
     private var stillY = 0f
     private var stillSince = 0L
+    /** How many points of the last stroke there were when the finger last paused; 0 if it hasn't. */
+    private var pausedAt = 0
+    private var drawing: List<Stroke> = emptyList()
+    private val pause = Runnable { onPause() }
     /** The finger rested on a result, so from then on it is choosing and no longer drawing. */
     private var considered = false
     /** What was drawn before the finger set off for a result: the possible extents of the ink. */
     private var guesses: List<List<Stroke>> = emptyList()
 
-    private val shade = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(170, 0, 0, 0) }
-    private val label = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.WHITE
-        textAlign = Paint.Align.CENTER
-        textSize = 18 * resources.displayMetrics.scaledDensity
-    }
-    private val dots = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val halo = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+    private val painter = RingPainter(context)
 
     init {
         onDrawing = { openTop() }
@@ -67,14 +60,30 @@ class SearchPad(context: Context) : InkView(context, { Store.get(context).waitMs
     override fun onInk(strokes: List<Stroke>, unfinished: Boolean) {
         // A new drawing began before the last one could open its app, so let that one go.
         if (openWhenReady) reset()
-        if (unfinished && reaching(strokes)) return
-        if (!unfinished) {
-            picked = null
-            guesses = listOf(strokes)
+        drawing = strokes
+        if (unfinished) {
+            follow(strokes)
+            return
         }
-        // T, I and Y end on the way to the bottom, so keep searching but stop moving the ring.
-        if (!sinking) surround(strokes)
-        search(strokes, unfinished)
+        removeCallbacks(pause)
+        picked = null
+        guesses = listOf(strokes)
+        // Lifting right after a pause opens what the ring showed, without second thoughts.
+        if (pausedAt == 0 || !still(strokes.last())) {
+            surround(strokes)
+            search(strokes)
+        }
+        pausedAt = 0
+    }
+
+    private fun still(s: Stroke) = hypot(s[s.size - 2] - stillX, s.last() - stillY) <= STILL * resources.displayMetrics.density
+
+    /** The finger has stopped for a moment: time to show what the drawing means so far. */
+    private fun onPause() {
+        if (picked != null || considered || leaving) return
+        pausedAt = drawing.last().size / 2
+        surround(drawing)
+        search(drawing)
     }
 
     private fun surround(strokes: List<Stroke>) {
@@ -87,36 +96,44 @@ class SearchPad(context: Context) : InkView(context, { Store.get(context).waitMs
         ring = Ring(width, height, resources.displayMetrics.density, (top + bottom) / 2)
     }
 
-    /** The finger is heading for [Ring.MORE], or is still drawing. */
-    private var sinking = false
+    /** The finger has left the drawing and is most of the way to the ring. */
+    private var leaving = false
 
-    /** True while the finger is on its way to a result or on one, when the ring has to hold still. */
-    private fun reaching(strokes: List<Stroke>): Boolean {
+    /** Works out what the finger is on, and whether it came to choose or is just passing. */
+    private fun follow(strokes: List<Stroke>) {
         val stroke = strokes.last()
         val x = stroke[stroke.size - 2]
         val y = stroke.last()
-        if (picked != null && rested()) considered = true
         val density = resources.displayMetrics.density
-        if (hypot(x - stillX, y - stillY) > 10 * density) {
+        if (picked != null && rested()) considered = true
+        if (stroke.size <= 2 * pausedAt) pausedAt = 0 // Another stroke.
+        if (stillSince == 0L || !still(stroke)) {
             stillX = x
             stillY = y
             stillSince = SystemClock.uptimeMillis()
+            removeCallbacks(pause)
+            postDelayed(pause, PAUSE_MS)
         }
-        // Once choosing, the way from one result to the next isn't ink.
+        // There is nothing to choose until the ring has been shown.
+        if (!searched) return
+
         val under = ring.at(x, y, results.size)
-        val choosing = considered || (picked != null && picked != Ring.MORE && under != null)
-        val towards = ring.towards(x, y, results.size)
-        val reach = if (choosing || towards == null) null
-            else Reach.outward(stroke, ring.cx, ring.cy, 16 * density)
-        val onMore = under == Ring.MORE && picked == Ring.MORE
-        val now = if (choosing || onMore || reach != null) under else null
-        sinking = now == Ring.MORE || (reach != null && towards == Ring.MORE)
+        // Once choosing, the way from one result to the next isn't ink.
+        val choosing = considered || (picked != null && (picked!! < Ring.COUNT || under == picked))
+        val margin = 16 * density
+        val reach = if (choosing) null else Reach.outward(stroke, ring.cx, ring.cy, margin)
+        // However crooked the way, it counts as sliding out if it left everything drawn by the last pause behind.
+        val left = !choosing && pausedAt > 0 && Reach.beyond(stroke, pausedAt - 1, ring.cx, ring.cy, margin)
+        leaving = (reach != null || left) && hypot(x - ring.cx, y - ring.cy) > 0.75f * ring.radius &&
+            ring.towards(x, y, results.size).let { it != null && it < Ring.COUNT }
+        val now = if (choosing || reach != null || left) under else null
         if (now == Ring.MORE) postInvalidateDelayed(REST_MS + 20)
         else if (now != null && now != picked) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-        if (now != null && reach != null) guesses = listOf(reach.bend, reach.exit).distinct()
-            .map { strokes.dropLast(1) + stroke.copyOf(2 * it) }
+        if (now != null && (reach != null || left)) {
+            val ends = listOfNotNull(reach?.bend, reach?.exit, pausedAt.takeIf { left })
+            guesses = ends.distinct().map { strokes.dropLast(1) + stroke.copyOf(2 * it) }
+        }
         picked = now
-        return choosing || (reach != null && !sinking)
     }
 
     private fun rested() = SystemClock.uptimeMillis() - stillSince > REST_MS
@@ -127,11 +144,13 @@ class SearchPad(context: Context) : InkView(context, { Store.get(context).waitMs
     override fun onLift(): Boolean {
         val i = chosen()
         if (i != null) choose(i)
+        if (i == Ring.CANCEL) return true
         // Looking at a result and then coming back means none of them.
         return i != null || (considered && picked == null)
     }
 
     private fun choose(i: Int) {
+        if (i == Ring.CANCEL) return
         if (i == Ring.MORE) {
             PickActivity.start(context, guesses)
             onOpened()
@@ -141,21 +160,23 @@ class SearchPad(context: Context) : InkView(context, { Store.get(context).waitMs
         }
     }
 
-    private fun search(strokes: List<Stroke>, unfinished: Boolean) {
+    private fun search(strokes: List<Stroke>) {
         val asked = ++version
         val finder = store.recognizer.let { r ->
             search?.takeIf { recognizer === r } ?: Search(r, store.joinedRecognizer).also { recognizer = r; search = it }
         }
         val apps = Apps.all
         val assigned = store.assigned()
-        // Only the newest request waits its turn; a finger moves faster than anyone can read.
+        // The stroke may still grow, so its readings can't be reused.
+        val growing = pausedAt > 0
         next = {
             busy = true
             worker.execute {
-                val found = finder.find(strokes, apps, assigned, unfinished)
+                val found = finder.find(strokes, apps, assigned)
+                if (growing) finder.reset()
                 post {
                     busy = false
-                    if (asked >= shownFrom && (picked == null || picked == Ring.MORE) && !considered) {
+                    if (asked >= shownFrom && picked == null && !considered) {
                         results = found
                         searched = apps.isNotEmpty()
                         invalidate()
@@ -201,7 +222,11 @@ class SearchPad(context: Context) : InkView(context, { Store.get(context).waitMs
         openWhenReady = false
         picked = null
         considered = false
-        sinking = false
+        leaving = false
+        pausedAt = 0
+        stillSince = 0
+        drawing = emptyList()
+        removeCallbacks(pause)
         next = null
         results = emptyList()
         searched = false
@@ -217,40 +242,15 @@ class SearchPad(context: Context) : InkView(context, { Store.get(context).waitMs
     }
 
     override fun onDraw(canvas: Canvas) {
-        if (results.isNotEmpty() || searched || chosen() != null) drawResults(canvas)
+        if (painter.draw(canvas, ring, results, chosen(), searched)) postInvalidateOnAnimation()
         super.onDraw(canvas)
     }
 
-    private fun drawResults(canvas: Canvas) {
-        val chosen = chosen()
-        // The app that would open now has a white edge, and grows under the finger.
-        val next = chosen ?: 0
-        fun circle(i: Int): Float {
-            val size = ring.size(i) * if (i == chosen) 1.25f else 1f
-            canvas.drawCircle(ring.x(i), ring.y(i), size / 2 + context.dp(if (i == next) 4 else 3), if (i == next) halo else shade)
-            return size / 2
-        }
-        for (i in minOf(results.size, Ring.COUNT) - 1 downTo 0) {
-            val half = circle(i).toInt()
-            val x = ring.x(i).toInt()
-            val y = ring.y(i).toInt()
-            icons.getOrPut(results[i].component) { Apps.icon(context, results[i].component) }?.run {
-                setBounds(x - half, y - half, x + half, y + half)
-                draw(canvas)
-            }
-        }
-        val half = circle(Ring.MORE)
-        dots.color = if (next == Ring.MORE) Color.BLACK else Color.WHITE
-        for (d in -1..1) canvas.drawCircle(ring.x(Ring.MORE) + d * half * 0.5f, ring.y(Ring.MORE), half * 0.14f, dots)
-
-        val name = if (next == Ring.MORE) context.getString(R.string.pick_title)
-            else results.getOrNull(next)?.label ?: context.getString(R.string.no_match)
-        val fitted = TextUtils.ellipsize(name, label, ring.radius * 1.8f, TextUtils.TruncateAt.END).toString()
-        val wide = label.measureText(fitted) / 2 + context.dp(16)
-        val tall = context.dp(18).toFloat()
-        canvas.drawRoundRect(RectF(ring.cx - wide, ring.nameY - tall, ring.cx + wide, ring.nameY + tall), tall, tall, shade)
-        canvas.drawText(fitted, ring.cx, ring.nameY - (label.ascent() + label.descent()) / 2, label)
+    private companion object { 
+        const val REST_MS = 250L
+        /** Short enough that a glance at the ring is enough, long enough not to trip over corners. */
+        const val PAUSE_MS = 150L
+        /** How far the finger may wander, in dp, and still count as having stopped. */
+        const val STILL = 10f
     }
-
-    private companion object { const val REST_MS = 250L }
 }

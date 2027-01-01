@@ -66,6 +66,19 @@ class SearchPadTest {
     private fun down(vararg points: Pair<Int, Int>) {
         touch(MotionEvent.ACTION_DOWN, points[0].first.toFloat(), points[0].second.toFloat())
         slide(*points)
+        look()
+    }
+
+    /** Pauses just long enough for the ring to appear. */
+    private fun look() {
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(160))
+        repeat(20) { Thread.sleep(5); shadowOf(Looper.getMainLooper()).idle() }
+    }
+
+    /** The apps in the ring, as the user sees them. */
+    private fun shown(): List<String> {
+        val f = SearchPad::class.java.getDeclaredField("results").apply { isAccessible = true }
+        @Suppress("UNCHECKED_CAST") return (f.get(pad) as List<SearchApp>).map { it.label }
     }
 
     private fun slide(vararg points: Pair<Int, Int>) {
@@ -254,8 +267,82 @@ class SearchPadTest {
         down(*l)
         slide(at, spot(Ring.MORE))
         rest()
-        slide(at, 200 to 600)
+        slide(at, at.first to 600)
         assertEquals(activity.packageName, lift())
+    }
+
+    @Test fun `the ring never changes while the finger moves to an app`() {
+        for (target in 0..4) {
+            setUp()
+            down(*l)
+            val ring0 = shown()
+            assertEquals(5, ring0.size)
+            // A hurried, crooked way out, in small steps.
+            val (x0, y0) = at
+            val (x1, y1) = spot(target)
+            for (i in 1..30) {
+                val t = i / 30f
+                val bow = 35 * Math.sin(Math.PI * t).toFloat()
+                touch(MotionEvent.ACTION_MOVE, x0 + (x1 - x0) * t + bow, y0 + (y1 - y0) * t + bow / 2)
+                shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(12))
+                Thread.sleep(3)
+                assertEquals("target $target, step $i", ring0, shown())
+            }
+            at = spot(target)
+            rest()
+            assertEquals(ring0, shown())
+            touch(MotionEvent.ACTION_MOVE, x1 + 4f, y1 + 3f)
+            lift()
+        }
+    }
+
+    @Test fun `a crooked slide opens the app it ends on`() {
+        down(*l)
+        slide(at, 290 to 440, 262 to 380, 300 to 330, spot(1))
+        assertEquals("com.quickcardboard.letterlaunch", lift())
+    }
+
+    @Test fun `lifting after a pause opens what the ring showed`() {
+        for (letter in listOf(l, z, plus)) {
+            setUp()
+            down(*letter)
+            val top = shown().firstOrNull()
+            touch(MotionEvent.ACTION_MOVE, at.first + 7f, at.second - 5f) // A slip of the finger.
+            assertEquals(top?.let { "app." + it.filter(Char::isLetter).lowercase() }, lift())
+        }
+    }
+
+    @Test fun `after a pause the drawing can go on`() {
+        down(*l)
+        assertEquals("Lens", shown().first())
+        slide(at, *z)
+        look()
+        assertEquals("LZ Pro", shown().first())
+        assertEquals("app.lzpro", lift())
+    }
+
+    @Test fun `lifting on the cross opens nothing`() {
+        down(*l)
+        slide(at, spot(Ring.CANCEL))
+        assertNull(lift())
+        down(*z)
+        assertEquals("app.zoom", lift())
+    }
+
+    @Test fun `the ring comes to rest and goes away`() {
+        down(*l)
+        val painter = RingPainter(activity)
+        val canvas = android.graphics.Canvas(android.graphics.Bitmap.createBitmap(400, 800, android.graphics.Bitmap.Config.ARGB_8888))
+        fun frames(visible: Boolean): Int {
+            var n = 0
+            while (painter.draw(canvas, ring, Apps.all.take(5), null, visible) && n < 200) {
+                n++
+                SystemClock.sleep(16)
+            }
+            return n
+        }
+        val (a, b) = frames(true) to frames(false)
+        assertEquals("in $a frames, out $b", true, a in 10..50 && b in 5..40)
     }
 
     @Test fun `only the latest drawings are kept`() {

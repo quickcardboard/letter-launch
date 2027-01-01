@@ -11,7 +11,8 @@ import kotlin.math.sin
 
 /**
  * Where the results sit: the best at 12 o'clock and largest, then alternating right and left down the
- * sides, each smaller than the last. At the bottom is [MORE], for choosing any other app.
+ * sides, each smaller than the last. At the bottom are [MORE], for choosing any other
+ * app, and [CANCEL]. They leave a gap for letters that end in a downstroke.
  *
  * The ring goes around the ink, whose middle is at [inkY], as far as it can without leaving the pad.
  */
@@ -33,29 +34,31 @@ class Ring(width: Int, height: Int, density: Float, inkY: Float = height / 2f) {
     /** Which of [count] results lies in the direction of this point, or null if that place is empty. */
     fun towards(x: Float, y: Float, count: Int): Int? {
         val angle = atan2(x - cx, cy - y) * 180 / PI.toFloat()
-        if (abs(angle) > 180 - MORE_WEDGE) return MORE
+        if (abs(angle) > 180 - BOTTOM) return if (angle > 0) CANCEL else MORE
         val i = (0 until min(count, COUNT)).minByOrNull { abs(ANGLES[it] - angle) } ?: return null
         return i.takeIf { abs(ANGLES[i] - angle) < WEDGE }
     }
 
     /**
-     * The result under this point. The whole wedge out to the edge counts, not just the icon. [MORE]
-     * is only its circle and what's below, as large letters end near it.
+     * The result under this point. The whole wedge out to the edge counts, not just the icon. At the
+     * bottom it is only the circle and what's below, as large letters end near it.
      */
     fun at(x: Float, y: Float, count: Int): Int? = towards(x, y, count)?.takeIf {
-        if (it == MORE) abs(x - cx) < 0.9f * size(it) && y > y(it) - 0.8f * size(it)
+        if (it >= COUNT) abs(x - x(it)) < 0.9f * size(it) && y > y(it) - 0.8f * size(it)
         else hypot(x - cx, y - cy) > radius - 0.65f * size(it)
     }
 
     companion object {
-        private val ANGLES = floatArrayOf(0f, 45f, -45f, 84f, -84f, 118f, -118f, 180f)
-        private val SIZES = floatArrayOf(76f, 64f, 58f, 52f, 47f, 43f, 40f, 40f)
+        private val ANGLES = floatArrayOf(0f, 45f, -45f, 84f, -84f, 118f, -118f, -164f, 164f)
+        private val SIZES = floatArrayOf(76f, 64f, 58f, 52f, 47f, 43f, 40f, 40f, 40f)
         /** Half the widest space between two neighbours, so that wedges meet. */
         private const val WEDGE = 23f
-        private const val MORE_WEDGE = 39f
+        private const val BOTTOM = 39f
         private const val NAME = 44f
         const val COUNT = 7
         /** The place that offers every app. */
         const val MORE = COUNT
+        /** The place that opens nothing. */
+        const val CANCEL = COUNT + 1
     }
 }

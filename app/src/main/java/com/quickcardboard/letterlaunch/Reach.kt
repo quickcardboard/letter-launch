@@ -42,6 +42,14 @@ class Reach(val bend: Int, val exit: Int) {
             return Reach(bend + 1, (bend..last).first { along(it) > ink || it == last } + 1)
         }
 
+        /** Whether the last point is farther out than the ink up to point [until], in its own direction. */
+        fun beyond(s: Stroke, until: Int, cx: Float, cy: Float, margin: Float): Boolean {
+            val x = s[s.size - 2] - cx
+            val y = s.last() - cy
+            val out = hypot(x, y)
+            return (0..until).all { ((s[2 * it] - cx) * x + (s[2 * it + 1] - cy) * y) / out + margin < out }
+        }
+
         private const val STRAIGHT = 0.96f
     }
 }

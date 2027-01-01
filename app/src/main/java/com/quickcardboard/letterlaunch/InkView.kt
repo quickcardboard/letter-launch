@@ -1,11 +1,13 @@
 package com.quickcardboard.letterlaunch
 
+import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.os.SystemClock
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
@@ -26,6 +28,9 @@ open class InkView(context: Context, private val pauseMs: () -> Int) : View(cont
     private var moved = false
     private val oldInk = Path()
     private val newInk = Path()
+    /** Ink that was just cleared, on its way out. */
+    private val fading = Path()
+    private var fadingSince = 0L
 
     // White ink over a dark edge stays visible on any wallpaper.
     private val edge = pen(Color.BLACK, 9f)
@@ -58,6 +63,11 @@ open class InkView(context: Context, private val pauseMs: () -> Int) : View(cont
         current = mutableListOf()
         pointer = -1
         moved = false
+        if (!newInk.isEmpty) {
+            fading.set(oldInk)
+            fading.addPath(newInk)
+            fadingSince = SystemClock.uptimeMillis()
+        }
         oldInk.reset()
         newInk.reset()
         invalidate()
@@ -70,7 +80,10 @@ open class InkView(context: Context, private val pauseMs: () -> Int) : View(cont
 
     override fun onDraw(canvas: Canvas) {
         // Letters are usually drawn on top of each other, so earlier strokes fade back.
-        for ((path, strength) in listOf(oldInk to 0.35f, newInk to 1f)) {
+        val left = if (ValueAnimator.areAnimatorsEnabled()) 1 - (SystemClock.uptimeMillis() - fadingSince) / FADE_MS else 0f
+        if (left <= 0) fading.reset() else if (!fading.isEmpty) postInvalidateOnAnimation()
+        for ((path, strength) in listOf(fading to left.coerceIn(0f, 1f), oldInk to 0.35f, newInk to 1f)) {
+            if (path.isEmpty) continue
             edge.alpha = (140 * strength).toInt()
             core.alpha = (255 * strength).toInt()
             canvas.drawPath(path, edge)
@@ -144,5 +157,8 @@ open class InkView(context: Context, private val pauseMs: () -> Int) : View(cont
         if (moved) newInk.lineTo(x, y)
     }
 
-    private companion object { const val HOLD_MS = 600L }
+    private companion object {
+        const val HOLD_MS = 600L
+        const val FADE_MS = 180f
+    }
 }

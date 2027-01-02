@@ -10,6 +10,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.drawable.Drawable
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
@@ -51,8 +52,14 @@ object Apps {
         worker.execute {
             val pm = app.packageManager
             val opens = recentOpens(app)
+            // An app moves to another folder whenever it is updated.
+            val versions = HashMap<String, String>()
             all = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
-                .map { ComponentName(it.activityInfo.packageName, it.activityInfo.name) to it.loadLabel(pm).toString() }
+                .map {
+                    val name = ComponentName(it.activityInfo.packageName, it.activityInfo.name)
+                    versions[name.flattenToString()] = "${it.activityInfo.applicationInfo?.sourceDir} ${Build.TIME}"
+                    name to it.loadLabel(pm).toString()
+                }
                 .distinctBy { it.first }
                 .map { (name, label) ->
                     val id = name.flattenToString()
@@ -61,7 +68,7 @@ object Apps {
                 .sortedBy { it.label.lowercase() }
             main.post {
                 // So that they are at hand for the ring.
-                Icons.load(app, all.sortedByDescending { it.uses }.take(ICONS_READY).map { it.component })
+                Icons.prepare(app, versions, all.sortedByDescending { it.uses }.take(ICONS_READY).map { it.component })
                 done()
             }
         }

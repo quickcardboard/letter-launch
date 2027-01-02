@@ -46,7 +46,8 @@ screen, so there are no image files; the area under the clock is kept plain for 
 ### Icons
 
 Suggested apps can have their original icons, icons in the colours of the wallpaper palette, or a single
-colour. The last uses the app's own single-colour icon on Android 13+, or makes one.
+colour. The last uses the app's own single-colour icon on Android 13+, or makes one. Icons are drawn once
+and kept in storage, until the app is updated or another style is chosen.
 
 ### How the widget can be drawn on
 

@@ -2,6 +2,7 @@ package com.quickcardboard.letterlaunch
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
@@ -12,6 +13,8 @@ import android.graphics.drawable.Drawable
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import java.io.File
+import java.security.MessageDigest
 import java.util.concurrent.Executors
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -24,13 +27,67 @@ enum class IconStyle(val label: Int) {
     SINGLE(R.string.icons_single),
 }
 
-/** App icons as they look in the ring. Safe to use from any thread. */
+/**
+ * App icons as they look in the ring, drawn once and then kept in storage. They are drawn again when the
+ * app or the style changes. Safe to use from any thread.
+ */
 object Icons {
     private val cache = HashMap<String, Bitmap?>()
     private var cachedFor: Any? = null
 
     private val worker = Executors.newSingleThreadExecutor { Thread(it, "icons").apply { priority = Thread.MIN_PRIORITY + 1 } }
     private val main = Handler(Looper.getMainLooper())
+
+    /** Which version of each app the icons in memory are from. */
+    private var versions: Map<String, String> = emptyMap()
+
+    /** Takes note of the installed [apps] with their versions, and saves every icon. [first] also stay in memory. */
+    fun prepare(context: Context, apps: Map<String, String>, first: List<String>) {
+        synchronized(this) {
+            val icons = current(context)
+            for ((component, version) in versions) if (apps[component] != version) icons.remove(component)
+            versions = apps
+        }
+        load(context, first)
+        worker.execute {
+            val folder = folder(context)
+            // Other styles, and apps that were updated or removed.
+            folder.parentFile?.listFiles()?.forEach { if (it != folder) it.deleteRecursively() }
+            val wanted = apps.entries.associate { (component, version) -> fileName(component, version) to component }
+            val saved = folder.list().orEmpty().toSet()
+            for (name in saved - wanted.keys) File(folder, name).delete()
+            for (name in wanted.keys - saved) make(context, wanted.getValue(name))
+        }
+    }
+
+    private fun folder(context: Context): File {
+        val store = Store.get(context)
+        val look = if (store.iconStyle == IconStyle.ORIGINAL) "" else "-${Palette.ALL.indexOf(store.palette)}"
+        // The number goes up when the drawing of icons changes.
+        return File(context.cacheDir, "icons/1-${store.iconStyle.name.lowercase()}$look-${context.dp(SIZE)}")
+    }
+
+    private fun fileName(component: String, version: String) =
+        MessageDigest.getInstance("SHA-256").digest("$component $version".toByteArray()).take(16).joinToString("") { "%02x".format(it) }
+
+    /** From storage, or else drawn and saved. */
+    private fun make(context: Context, component: String): Bitmap? {
+        val version = synchronized(this) { versions[component] }
+        val file = version?.let { File(folder(context), fileName(component, it)) }
+        if (file != null && file.exists()) BitmapFactory.decodeFile(file.path)?.let { return it }
+        val store = Store.get(context)
+        val style = store.iconStyle
+        val colors = store.palette
+        val made = Apps.icon(context, component)?.let { runCatching { draw(it, context.dp(SIZE), style, colors) }.getOrNull() }
+        // Not being able to save only means drawing it again next time.
+        if (made != null && file != null && style == store.iconStyle && colors == store.palette) runCatching {
+            file.parentFile?.mkdirs()
+            val part = File.createTempFile("icon", null, context.cacheDir)
+            part.outputStream().use { made.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            if (!part.renameTo(file)) part.delete()
+        }
+        return made
+    }
 
     /** The icon if it is at hand, without waiting for it. */
     fun ready(context: Context, component: String): Bitmap? = synchronized(this) { current(context)[component] }
@@ -50,7 +107,7 @@ object Icons {
         val colors = store.palette
         synchronized(this) { current(context).let { if (component in it) return it[component] } }
         // Not inside the lock, as that would hold up drawing.
-        val made = Apps.icon(context, component)?.let { runCatching { draw(it, context.dp(SIZE), style, colors) }.getOrNull() }
+        val made = make(context, component)
         synchronized(this) { if (style == store.iconStyle && colors == store.palette) current(context)[component] = made }
         return made
     }

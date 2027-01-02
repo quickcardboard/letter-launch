@@ -1,14 +1,20 @@
 package com.quickcardboard.letterlaunch
 
+import android.content.ComponentName
+import android.content.pm.ActivityInfo
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.LayerDrawable
+import java.io.File
+import java.util.concurrent.ExecutorService
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -39,5 +45,45 @@ class IconsTest {
             assertTrue(a != b && a != Color.RED)
         }
         assertEquals(Color.RED, Icons.draw(red, 88, IconStyle.ORIGINAL, Palette.ALL[0]).getPixel(6, 44))
+    }
+
+    @Test fun `icons are kept in storage until the app or the style changes`() {
+        val app = RuntimeEnvironment.getApplication()
+        val name = ComponentName("app.red", "Main")
+        val id = name.flattenToString()
+        fun look(color: Int) = shadowOf(app.packageManager).addActivityIcon(name, disc(color))
+        shadowOf(app.packageManager).addOrUpdateActivity(ActivityInfo().apply { packageName = name.packageName; this.name = name.className })
+        /** What a fresh start of the app would show. */
+        fun restarted(version: String): Int {
+            Icons.prepare(app, mapOf(id to "nothing"), emptyList())
+            settle()
+            Icons.prepare(app, mapOf(id to version), emptyList())
+            settle()
+            return Icons.get(app, id)!!.getPixel(44, 44)
+        }
+        fun files() = File(app.cacheDir, "icons").walk().filter { it.isFile }.toList()
+
+        look(Color.RED)
+        Icons.prepare(app, mapOf(id to "1"), emptyList())
+        settle()
+        assertEquals("saved without being asked for", 1, files().size)
+        val saved = files().single()
+
+        // Nothing is drawn again while the version is the same.
+        look(Color.BLUE)
+        Icons::class.java.getDeclaredField("cache").apply { isAccessible = true }.let { (it.get(Icons) as HashMap<*, *>).clear() }
+        assertEquals(Color.RED, Icons.get(app, id)!!.getPixel(44, 44))
+        assertEquals(Color.BLUE, restarted("2"))
+        assertEquals(1, files().size)
+        assertTrue(files().single() != saved)
+
+        Store.get(app).iconStyle = IconStyle.SINGLE
+        assertTrue(restarted("2") != Color.BLUE)
+        assertEquals("the old style is gone", 1, files().size)
+    }
+
+    private fun settle() {
+        val worker = Icons::class.java.getDeclaredField("worker").apply { isAccessible = true }.get(Icons) as ExecutorService
+        worker.submit {}.get()
     }
 }

@@ -23,6 +23,8 @@ class SetupTest {
     @Test fun `settings lead to the steps, and the steps to Android's settings`() {
         val main = Robolectric.buildActivity(MainActivity::class.java).setup().get()
         fun press(a: android.app.Activity, id: Int) = all(a.window.decorView).first { it is Button && it.text == a.getString(id) }.performClick()
+        assertEquals("DRWN", main.applicationInfo.loadLabel(main.packageManager).toString())
+        assertEquals(listOf("DRWN", "A widget for any launcher"), all(main.window.decorView).take(2).map { it.text.toString() })
         press(main, R.string.setup_start)
         assertEquals(SetupActivity::class.java.name, shadowOf(main).nextStartedActivity.component!!.className)
 

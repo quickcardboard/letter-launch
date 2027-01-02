@@ -32,7 +32,7 @@ class SearchPadTest {
         Retry.reset()
         activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val packages = shadowOf(activity.packageManager)
-        for (name in listOf("Lens", "LinkedIn", "Lyft", "Zoom", "LZ Pro", "Uber", "TikTok", "Calculator")) {
+        for (name in listOf("Lens", "Letterbox", "LinkedIn", "Lyft", "Zoom", "LZ Pro", "Uber", "TikTok", "Calculator")) {
             val app = ComponentName("app." + name.filter { it.isLetter() }.lowercase(), "Main")
             packages.addOrUpdateActivity(ActivityInfo().apply {
                 packageName = app.packageName; this.name = app.className; nonLocalizedLabel = name; exported = true
@@ -100,7 +100,7 @@ class SearchPadTest {
         return shadowOf(activity).nextStartedActivity?.component?.packageName
     }
 
-    // Finds Lens, Letter Launch (this app), LinkedIn, Lyft and LZ Pro, in that order.
+    // Finds Lens, Letterbox, LinkedIn, Lyft and LZ Pro, in that order.
     private val l = arrayOf(160 to 330, 160 to 470, 240 to 470)
     private val z = arrayOf(150 to 330, 245 to 330, 150 to 470, 245 to 470)
     private val lThenZ = l + z
@@ -119,7 +119,7 @@ class SearchPadTest {
     }
 
     @Test fun `sliding out to a result opens that one`() {
-        val expected = listOf("app.lens", "com.quickcardboard.letterlaunch", "app.linkedin", "app.lyft", "app.lzpro")
+        val expected = listOf("app.lens", "app.letterbox", "app.linkedin", "app.lyft", "app.lzpro")
         for ((i, app) in expected.withIndex()) {
             setUp()
             down(*l)
@@ -300,7 +300,7 @@ class SearchPadTest {
     @Test fun `a crooked slide opens the app it ends on`() {
         down(*l)
         slide(at, 290 to 440, 262 to 380, 300 to 330, spot(1))
-        assertEquals("com.quickcardboard.letterlaunch", lift())
+        assertEquals("app.letterbox", lift())
     }
 
     @Test fun `lifting after a pause opens what the ring showed`() {
@@ -356,7 +356,7 @@ class SearchPadTest {
         down(*l)
         assertEquals(0f, Store.get(activity).uses(lens), 0.01f)
         assertEquals("Lens last", "Lens", shown().last())
-        assertEquals("com.quickcardboard.letterlaunch", lift())
+        assertEquals("app.letterbox", lift())
         wait(3)
         down(*l)
         assertEquals("nor the second one", "app.linkedin", lift())

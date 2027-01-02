@@ -1,6 +1,9 @@
-# Letter Launch
+# DRWN
 
-A see-through home screen widget for Android 10+. Draw the first letters of an app's name on it: matches
+**A widget for any launcher.** It isn't a launcher itself: it adds drawing to the home screen you already have,
+and your icons, app drawer and other widgets stay as they are. It needs a launcher that supports widgets.
+
+See-through, for Android 10+. Draw the first letters of an app's name on it: matches
 appear whenever your finger pauses, most used first, and the top one opens when you lift your finger.
 The app has no internet permission. If Android's own backup is on, it includes the app's settings, app
 use and learned drawings, so they move to a new phone.
@@ -35,7 +38,7 @@ and the drawing is remembered for the app that opens instead, once you stay ther
 
 ### Ranking
 
-"Most used" counts apps opened from Letter Launch, with older use fading over weeks. With the optional
+"Most used" counts apps opened from DRWN, with older use fading over weeks. With the optional
 usage access permission it also counts how often each app was opened over the last few days.
 
 ### Wallpapers

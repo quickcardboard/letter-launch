@@ -43,6 +43,8 @@ class MainActivity : Activity() {
     private fun render() {
         list.removeAllViews()
         text(R.string.app_name, 28f)
+        text(R.string.tagline, 18f)
+        text(R.string.tagline_note)
         text(R.string.intro)
         // Without this the widget can't be drawn on, so it comes before everything else.
         if (!SetupActivity.canDraw(this)) {

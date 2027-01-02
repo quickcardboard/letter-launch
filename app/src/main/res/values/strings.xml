@@ -137,7 +137,9 @@
     <string name="line_glow">Glow</string>
     <string name="line_fade">Time to fade</string>
     <string name="ring">Ring</string>
-    <string name="ring_size">Size</string>
+    <string name="ring_size">Ring size</string>
+    <string name="ring_size_note">Over 100%, the ring can go past the edges of the widget, but not of the screen. If the widget is already as wide as the screen, smaller icons leave room for a larger ring.</string>
+    <string name="icon_size">Icon size</string>
     <string name="ring_count">Apps shown</string>
     <string name="ring_names">Show the app’s name</string>
     <string name="feel">Feel</string>
@@ -188,4 +190,18 @@
     <string name="replaces">%1$s (replaces %2$s)</string>
     <string name="stop_using">Stop using %1$s</string>
     <string name="gestures_about">Turn on the flashlight, lock the screen, take a screenshot and more, by drawing.</string>
+    <string name="clock">Clock</string>
+    <string name="clock_about">A minimal clock that opens your clock app</string>
+    <string name="clock_thin">Thin</string>
+    <string name="clock_bold">Bold</string>
+    <string name="clock_stacked">Stacked</string>
+    <string name="clock_split">Split</string>
+    <string name="clock_hands">Hands</string>
+    <string name="clock_date">Show the date</string>
+    <string name="clock_color">Color</string>
+    <string name="clock_note">Tap the clock on your home screen to open your usual clock app, with alarms and timers. The time is 12 or 24 hours, as set on your phone.</string>
+    <string name="clock_add">Add clock to home screen</string>
+    <string name="clock_add_by_hand">Your launcher can’t add it from here. Hold an empty spot on the home screen, choose Widgets, then DRWN.</string>
+    <string name="clock_lock">On the lock screen</string>
+    <string name="clock_lock_note">Newer Pixels have a page of widgets beside the lock screen. In the phone’s settings, open Display &amp; touch, Lock screen, and turn on “Widgets on lock screen”. Then swipe left on the lock screen, hold the page to edit it, and add DRWN’s clock.\n\nThe large clock on the lock screen itself belongs to Android, and apps can’t replace it. You can change its style under Wallpaper &amp; style.</string>
 </resources>

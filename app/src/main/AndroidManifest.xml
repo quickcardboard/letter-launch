@@ -57,6 +57,13 @@
 
         <activity android:name=".LookActivity" android:exported="false" android:theme="@style/App.Look" />
 
+        <!-- Open to launchers, which show it when the clock is added. -->
+        <activity android:name=".ClockActivity" android:exported="true" android:theme="@style/App.Look">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
         <activity
             android:name=".DrawActivity"
             android:excludeFromRecents="true"
@@ -76,6 +83,13 @@
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/pad_widget" />
+        </receiver>
+
+        <receiver android:name=".ClockWidget" android:exported="false" android:label="@string/clock">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/clock_widget" />
         </receiver>
 
         <service

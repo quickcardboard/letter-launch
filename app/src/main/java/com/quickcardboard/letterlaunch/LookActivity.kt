@@ -13,7 +13,9 @@ import android.widget.TextView
 /** How drawing looks and feels, with the real wallpaper on top to try it on. */
 class LookActivity : PageActivity() {
     private lateinit var circle: ImageView
+    private lateinit var pad: SearchPad
     private var advanced = false
+    private val percent = { v: Int -> "$v%" }
 
     override fun onCreate(state: Bundle?) {
         window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
@@ -39,8 +41,22 @@ class LookActivity : PageActivity() {
         val top = FrameLayout(this).apply {
             fitsSystemWindows = true
             addView(hint, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply { bottomMargin = dp(6) })
-            addView(circle, FrameLayout.LayoutParams(-1, -1).apply { bottomMargin = dp(28) })
-            addView(SearchPad(context).apply { trial = true }, FrameLayout.LayoutParams(-1, -1).apply { bottomMargin = dp(28) })
+            pad = SearchPad(context).apply { trial = true }
+            // As large as the widget is, so that the ring is too.
+            val widget = object : FrameLayout(context) {
+                override fun onMeasure(w: Int, h: Int) {
+                    fun fit(spec: Int, size: Int?) = MeasureSpec.getSize(spec).let {
+                        MeasureSpec.makeMeasureSpec(minOf(it, size ?: it), MeasureSpec.EXACTLY)
+                    }
+                    super.onMeasure(fit(w, PadService.size?.first), fit(h, PadService.size?.second))
+                }
+            }
+            widget.addView(circle)
+            widget.addView(pad)
+            addView(widget, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER).apply { bottomMargin = dp(28) })
+            val stage = Stage(pad, wholeScreen = false)
+            pad.stage = stage
+            addView(stage, FrameLayout.LayoutParams(-1, -1).apply { bottomMargin = dp(28) })
         }
         page.setBackgroundColor(getColor(R.color.page))
         return LinearLayout(this).apply {
@@ -58,7 +74,7 @@ class LookActivity : PageActivity() {
                 setText(name)
                 isSelected = store.look == preset
                 alpha = if (isSelected) 1f else 0.65f
-                setOnClickListener { store.look = preset; refresh() }
+                setOnClickListener { store.look = preset; refresh(); pad.demo() }
             }, LinearLayout.LayoutParams(0, -2, 1f))
         })
 
@@ -74,6 +90,14 @@ class LookActivity : PageActivity() {
                 }
             }
         }
+
+        heading(R.string.ring)
+        fun set(look: Look) { store.look = look; pad.demo() }
+        slider(R.string.ring_size, Look.RING_SIZES.first, Look.RING_SIZES.last, 5, store.look.ringSize, percent) { set(store.look.copy(ringSize = it)) }
+        text(R.string.ring_size_note)
+        slider(R.string.ring_count, 1, Ring.MAX, 1, store.look.ringCount, { "$it" }) { set(store.look.copy(ringCount = it)) }
+        slider(R.string.icon_size, Look.ICON_SIZES.first, Look.ICON_SIZES.last, 5, store.look.iconSize, percent) { set(store.look.copy(iconSize = it)) }
+        switch(R.string.ring_names, store.look.names) { set(store.look.copy(names = it)) }
 
         heading(R.string.icons)
         icons()
@@ -117,27 +141,11 @@ class LookActivity : PageActivity() {
     }
 
     private fun advanced() {
-        val percent = { v: Int -> "$v%" }
         heading(R.string.line)
-        val custom = store.look.ink.takeIf { it != Look.AUTO && it != Look.ACCENT }
-        val inks = listOf(R.string.ink_auto, R.string.ink_accent, R.string.ink_custom).map(::getString)
-        row(getString(R.string.ink), custom?.let { "#%06X".format(it and 0xFFFFFF) } ?: inks[store.look.ink]) {
-            choose(R.string.ink, inks, if (custom != null) 2 else store.look.ink) { i ->
-                if (i < 2) { store.look = store.look.copy(ink = i); refresh() }
-                else ColorDialog.show(this, R.string.ink, custom ?: Tones.get(this).ink(store.look), false) {
-                    store.look = store.look.copy(ink = it)
-                    refresh()
-                }
-            }
-        }
+        color(R.string.ink, store.look.ink) { store.look = store.look.copy(ink = it); refresh() }
         slider(R.string.line_thickness, 40, 250, 10, store.look.thickness, percent) { store.look = store.look.copy(thickness = it) }
         slider(R.string.line_glow, 0, 100, 10, store.look.glow, percent) { store.look = store.look.copy(glow = it) }
         slider(R.string.line_fade, 30, 300, 10, store.look.fade, percent) { store.look = store.look.copy(fade = it) }
-
-        heading(R.string.ring)
-        slider(R.string.ring_size, 60, 120, 5, store.look.ringSize, percent) { store.look = store.look.copy(ringSize = it) }
-        slider(R.string.ring_count, 1, Ring.COUNT, 1, store.look.ringCount, { "$it" }) { store.look = store.look.copy(ringCount = it) }
-        switch(R.string.ring_names, store.look.names) { store.look = store.look.copy(names = it) }
 
         heading(R.string.feel)
         slider(R.string.feel_pause, 100, 1000, 50, store.look.pauseMs, { getString(R.string.seconds, it / 1000f) }) { store.look = store.look.copy(pauseMs = it) }

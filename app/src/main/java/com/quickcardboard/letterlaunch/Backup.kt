@@ -48,9 +48,9 @@ object Backup {
         "ink", "learned" -> (value as String).also(::drawings)
         "look" -> number(value)
         else -> when (key) {
-            "outline" -> value as Boolean
-            "icons", "pack" -> value as String
-            "wait", "palette", "iconPalette", "circle" -> number(value)
+            "outline", "clockDate" -> value as Boolean
+            "icons", "pack", "clock" -> value as String
+            "wait", "palette", "iconPalette", "circle", "clockColor" -> number(value)
             else -> null
         }
     }

@@ -28,6 +28,7 @@ class MainActivity : PageActivity() {
         heading(R.string.customize)
         button(R.string.look) { open(LookActivity::class.java) }
         button(R.string.wallpaper_choose) { open(WallpaperActivity::class.java) }
+        button(R.string.clock) { open(ClockActivity::class.java) }
         text(R.string.gestures_about)
         button(R.string.gestures) { open(GesturesActivity::class.java) }
 
@@ -80,6 +81,7 @@ class MainActivity : PageActivity() {
             .setPositiveButton(R.string.backup_load) { _, _ ->
                 toast(if (load(file)) R.string.backup_loaded else R.string.backup_bad)
                 PadWidget.refresh(this)
+                ClockWidget.refresh(this)
                 Apps.refresh(this) { refresh() }
             }
             .setNegativeButton(android.R.string.cancel, null).show()

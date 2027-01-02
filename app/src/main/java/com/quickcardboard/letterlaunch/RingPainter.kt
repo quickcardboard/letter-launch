@@ -66,11 +66,14 @@ class RingPainter(private val context: Context) {
         // The app that would open now stands out, and grows under the finger.
         val next = chosen ?: 0
         for (s in spots.values) s.wanted = false
+        // The buttons follow the last app. However many there are, it takes equally long.
+        val shown = results.size.coerceAtMost(Ring.MAX)
+        fun turn(i: Int) = (if (i < Ring.MAX) i else shown + i - Ring.MAX) * minOf(1f, 9f / (shown + 2))
         if (visible) for (i in 0..Ring.CANCEL) {
-            val key = if (i < Ring.COUNT) results.getOrNull(i)?.component ?: continue else "$i"
+            val key = if (i < Ring.MAX) results.getOrNull(i)?.component ?: continue else "$i"
             val s = spots.getOrPut(key) {
                 Spot(ring.cx + (ring.x(i) - ring.cx) * 0.75f, ring.cy + (ring.y(i) - ring.cy) * 0.75f,
-                    ring.size(i) * 0.5f, now + if (step < 1f) i * STAGGER_MS * look.motion / 100 else 0)
+                    ring.size(i) * 0.5f, now + if (step < 1f) (turn(i) * STAGGER_MS * look.motion / 100).toLong() else 0)
             }
             s.wanted = true
             if (now < s.from) {

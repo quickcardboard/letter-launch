@@ -3,6 +3,7 @@ package com.quickcardboard.letterlaunch
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.RectF
 import android.os.Build
 import android.os.SystemClock
 import android.view.HapticFeedbackConstants
@@ -28,6 +29,9 @@ class SearchPad(context: Context) : InkView(context, { Store.get(context).waitMs
     /** Leaves touches outside the circle to what is behind, if there is a circle. */
     var followsCircle = false
 
+    /** Where to draw instead, as the ring may be larger than this. */
+    var stage: Stage? = null
+
     private val store = Store.get(context)
     private val worker = Executors.newSingleThreadExecutor()
     private var recognizer: Recognizer? = null
@@ -45,6 +49,7 @@ class SearchPad(context: Context) : InkView(context, { Store.get(context).waitMs
     private var openWhenReady = false
 
     private var ring = Ring(1, 1, 1f)
+    private var inkY = 0f
     /** The result under the finger. */
     private var picked: Int? = null
     /** Where and since when the finger has been still. */
@@ -67,6 +72,7 @@ class SearchPad(context: Context) : InkView(context, { Store.get(context).waitMs
     }
 
     override fun onBegin() {
+        if (demo) endDemo.run()
         super.onBegin()
         painter.look = look
         painter.edge = tones().plain
@@ -115,7 +121,32 @@ class SearchPad(context: Context) : InkView(context, { Store.get(context).waitMs
             top = minOf(top, s[i])
             bottom = maxOf(bottom, s[i])
         }
-        ring = Ring(width, height, resources.displayMetrics.density, (top + bottom) / 2, look.ringSize / 100f)
+        inkY = (top + bottom) / 2
+        placeRing()
+    }
+
+    private fun placeRing() {
+        ring = Ring(width, height, resources.displayMetrics.density, inkY, look.ringSize / 100f, look.iconSize / 100f, results.size,
+            stage?.area(this) ?: RectF(0f, 0f, width.toFloat(), height.toFloat()))
+    }
+
+    private var demo = false
+    private val endDemo = Runnable { demo = false; reset() }
+
+    /** Shows what the ring looks like for a moment, without any drawing. */
+    fun demo() {
+        if (drawing.isNotEmpty()) return
+        removeCallbacks(endDemo)
+        demo = false
+        onBegin()
+        demo = true
+        results = Apps.all.sortedByDescending { it.uses }.take(look.ringCount)
+        Icons.load(context, results.map { it.component }, ::invalidate)
+        inkY = height / 2f
+        placeRing()
+        searched = true
+        invalidate()
+        postDelayed(endDemo, DEMO_MS)
     }
 
     /** The finger has left the drawing and is most of the way to the ring. */
@@ -141,13 +172,13 @@ class SearchPad(context: Context) : InkView(context, { Store.get(context).waitMs
 
         val under = ring.at(x, y, results.size)
         // Once choosing, the way from one result to the next isn't ink.
-        val choosing = considered || (picked != null && (picked!! < Ring.COUNT || under == picked))
+        val choosing = considered || (picked != null && (picked!! < Ring.MAX || under == picked))
         val margin = 16 * density
         val reach = if (choosing) null else Reach.outward(stroke, ring.cx, ring.cy, margin)
         // However crooked the way, it counts as sliding out if it left everything drawn by the last pause behind.
         val left = !choosing && pausedAt > 0 && Reach.beyond(stroke, pausedAt - 1, ring.cx, ring.cy, margin)
         leaving = (reach != null || left) && hypot(x - ring.cx, y - ring.cy) > 0.75f * ring.radius &&
-            ring.towards(x, y, results.size).let { it != null && it < Ring.COUNT }
+            ring.towards(x, y, results.size).let { it != null && it < Ring.MAX }
         val now = if (choosing || reach != null || left) under else null
         if (now == Ring.MORE) postInvalidateDelayed(REST_MS + 20)
         else if (now != null && now != picked) tick()
@@ -209,8 +240,9 @@ class SearchPad(context: Context) : InkView(context, { Store.get(context).waitMs
                         results = Retry.order(found).take(look.ringCount)
                         best = found.firstOrNull()?.component
                         searched = apps.isNotEmpty()
+                        placeRing()
                         // The ring doesn't wait for icons. Most are at hand anyway.
-                        Icons.load(context, results.take(Ring.COUNT).map { it.component }, ::invalidate)
+                        Icons.load(context, results.map { it.component }, ::invalidate)
                         invalidate()
                     }
                     if (openWhenReady && asked == version) openTop() else runNext()
@@ -279,13 +311,24 @@ class SearchPad(context: Context) : InkView(context, { Store.get(context).waitMs
         return false
     }
 
+    override fun invalidate() = stage?.invalidate() ?: super.invalidate()
+
+    override fun postInvalidateOnAnimation() = stage?.postInvalidateOnAnimation() ?: super.postInvalidateOnAnimation()
+
+    override fun postInvalidateDelayed(delay: Long) = stage?.postInvalidateDelayed(delay) ?: super.postInvalidateDelayed(delay)
+
     override fun onDraw(canvas: Canvas) {
+        if (stage == null) paint(canvas)
+    }
+
+    fun paint(canvas: Canvas) {
         if (painter.draw(canvas, ring, results, chosen(), searched)) postInvalidateOnAnimation()
         super.onDraw(canvas)
     }
 
-    private companion object { 
+    private companion object {
         const val REST_MS = 250L
+        const val DEMO_MS = 1_500L
         /** How far the finger may wander, in dp, and still count as having stopped. */
         const val STILL = 10f
     }

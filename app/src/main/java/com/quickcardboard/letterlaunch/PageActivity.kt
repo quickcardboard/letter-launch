@@ -106,6 +106,18 @@ abstract class PageActivity : Activity() {
         })
     }
 
+    /** An ink colour: [Look.AUTO], [Look.ACCENT] or one of one's own. */
+    protected fun color(title: Int, now: Int, set: (Int) -> Unit) {
+        val custom = now.takeIf { it != Look.AUTO && it != Look.ACCENT }
+        val inks = listOf(R.string.ink_auto, R.string.ink_accent, R.string.ink_custom).map(::getString)
+        row(getString(title), custom?.let { "#%06X".format(it and 0xFFFFFF) } ?: inks[now]) {
+            choose(title, inks, if (custom != null) 2 else now) { i ->
+                if (i < 2) set(i)
+                else ColorDialog.show(this, title, custom ?: Tones.get(this).ink(Look(ink = now)), false, set)
+            }
+        }
+    }
+
     /** One of a few choices, by number. */
     protected fun choose(title: Int, names: List<String>, now: Int, pick: (Int) -> Unit) {
         android.app.AlertDialog.Builder(this).setTitle(title)

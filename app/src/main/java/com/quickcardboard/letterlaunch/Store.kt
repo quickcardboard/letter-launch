@@ -39,14 +39,29 @@ class Store private constructor(private val context: Context) {
     var look: Look
         get() = Look().let { d ->
             fun at(name: String, default: Int) = prefs.getInt("look/$name", default)
-            Look(at("ink", d.ink), at("thickness", d.thickness), at("glow", d.glow), at("fade", d.fade), at("ringSize", d.ringSize),
-                at("ringCount", d.ringCount), prefs.getBoolean("look/names", d.names), at("vibration", d.vibration),
+            Look(at("ink", d.ink), at("thickness", d.thickness), at("glow", d.glow), at("fade", d.fade), at("ringSize", d.ringSize).coerceIn(Look.RING_SIZES),
+                // One number used to set both sizes.
+                at("iconSize", at("ringSize", d.iconSize)).coerceIn(Look.ICON_SIZES), at("ringCount", d.ringCount).coerceIn(1, Ring.MAX), prefs.getBoolean("look/names", d.names), at("vibration", d.vibration),
                 at("motion", d.motion), at("pause", d.pauseMs))
         }
         set(l) = prefs.edit().putInt("look/ink", l.ink).putInt("look/thickness", l.thickness).putInt("look/glow", l.glow)
-            .putInt("look/fade", l.fade).putInt("look/ringSize", l.ringSize).putInt("look/ringCount", l.ringCount)
+            .putInt("look/fade", l.fade).putInt("look/ringSize", l.ringSize).putInt("look/iconSize", l.iconSize)
+            .putInt("look/ringCount", l.ringCount)
             .putBoolean("look/names", l.names).putInt("look/vibration", l.vibration).putInt("look/motion", l.motion)
             .putInt("look/pause", l.pauseMs).apply()
+
+    var clockStyle: ClockStyle
+        get() = ClockStyle.entries.find { it.name == prefs.getString("clock", null) } ?: ClockStyle.THIN
+        set(value) = prefs.edit().putString("clock", value.name).apply()
+
+    var clockDate: Boolean
+        get() = prefs.getBoolean("clockDate", false)
+        set(value) = prefs.edit().putBoolean("clockDate", value).apply()
+
+    /** As [Look.ink]. */
+    var clockColor: Int
+        get() = prefs.getInt("clockColor", Look.AUTO)
+        set(value) = prefs.edit().putInt("clockColor", value).apply()
 
     /** Package of the icon pack, or empty. */
     var iconPack: String

@@ -5,7 +5,12 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
 class ReachTest {
     private fun ink(vararg xy: Int): Stroke {
         val out = mutableListOf(xy[0].toFloat(), xy[1].toFloat())
@@ -56,5 +61,31 @@ class ReachTest {
         assertEquals(Ring.CANCEL, ring.at(ring.x(Ring.CANCEL), 560f, 0))
         assertNull("the gap between them", ring.at(200f, 560f, 0))
         assertNull("no such result", ring.at(ring.x(3), ring.y(3), 1))
+    }
+
+    @Test fun `any number of apps fits without touching and can be hit`() {
+        for (count in 1..Ring.MAX) for (size in listOf(0.6f, 1f, 1.5f)) {
+            val ring = Ring(400, 800, 1f, size = size, icons = 0.8f, count = count, stage = android.graphics.RectF(-100f, -100f, 500f, 900f))
+            for (i in 0 until count) {
+                assertEquals("$i of $count", i, ring.at(ring.x(i), ring.y(i), count))
+                for (k in 0 until i) if (count > Ring.COUNT) {
+                    val apart = Math.hypot((ring.x(i) - ring.x(k)).toDouble(), (ring.y(i) - ring.y(k)).toDouble())
+                    assertTrue("$i and $k of $count at $size", apart >= (ring.size(i) + ring.size(k)) / 2)
+                }
+            }
+            for (i in listOf(Ring.MORE, Ring.CANCEL)) assertEquals(i, ring.at(ring.x(i), ring.y(i), count))
+        }
+    }
+
+    @Test fun `a larger ring leaves the widget but not the screen`() {
+        val screen = android.graphics.RectF(-20f, -200f, 380f, 600f) // A widget of 300 x 300, 20 from the left.
+        fun ring(size: Float) = Ring(300, 300, 1f, size = size, stage = screen)
+        assertEquals(Ring(300, 300, 1f).radius, ring(1f).radius, 0.01f)
+        assertTrue(ring(1.3f).radius > 1.25f * ring(1f).radius)
+        for (size in listOf(0.6f, 1f, 1.3f, 2f)) {
+            val r = ring(size)
+            for (i in 0 until Ring.COUNT) assertTrue("$size $i", r.x(i) - r.size(i) / 2 >= screen.left && r.x(i) + r.size(i) / 2 <= screen.right &&
+                r.y(i) - r.size(i) / 2 >= screen.top && r.y(i) + r.size(i) / 2 <= screen.bottom)
+        }
     }
 }

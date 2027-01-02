@@ -198,6 +198,31 @@ class FeaturesTest {
         for ((x, y) in listOf(5 to 5, 400 to 190, 60 to 300, 795 to 1195)) assertFalse("$x $y", r.contains(x, y))
     }
 
+    @Test fun `every clock shows in the chosen colour and opens the clock app`() {
+        val clock = add("clock")
+        shadowOf(activity.packageManager).addIntentFilterForActivity(clock, IntentFilter(android.provider.AlarmClock.ACTION_SHOW_ALARMS).apply { addCategory(Intent.CATEGORY_DEFAULT) })
+        assertEquals(clock, ClockWidget.opens(activity).component)
+        store.clockColor = Color.RED
+        store.clockDate = true
+        for (style in ClockStyle.entries) {
+            store.clockStyle = style
+            val frame = android.widget.FrameLayout(activity)
+            val view = ClockWidget.views(activity).apply(activity, frame)
+            val texts = all(view).filterIsInstance<android.widget.TextClock>()
+            assertEquals(View.VISIBLE, view.findViewById<View>(R.id.date).visibility)
+            for (t in texts) assertEquals("$style", Color.RED, t.currentTextColor)
+            if (style == ClockStyle.HANDS) assertEquals(Color.RED, view.findViewById<android.widget.AnalogClock>(R.id.hands).hourHandTintList!!.defaultColor)
+            view.performClick()
+            assertEquals("$style", clock, shadowOf(activity).nextStartedActivity.component)
+        }
+    }
+
+    @Test fun `a launcher that adds the clock is told to keep it`() {
+        val a = Robolectric.buildActivity(ClockActivity::class.java, Intent().putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, 7)).setup().get()
+        assertEquals(Activity.RESULT_OK, shadowOf(a).resultCode)
+        assertEquals(7, shadowOf(a).resultIntent.getIntExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, 0))
+    }
+
     private fun all(v: View): List<View> = if (v is ViewGroup) (0 until v.childCount).flatMap { all(v.getChildAt(it)) } + v else listOf(v)
 
     @Test fun `every page shows, with all its options`() {
@@ -206,7 +231,7 @@ class FeaturesTest {
         store.assign("letter:F", Action.TORCH.id)
         store.hide("app.chat/app.chat.Main", true)
         refresh()
-        for (page in listOf(MainActivity::class.java, LookActivity::class.java, GesturesActivity::class.java)) {
+        for (page in listOf(MainActivity::class.java, LookActivity::class.java, GesturesActivity::class.java, ClockActivity::class.java)) {
             val a = Robolectric.buildActivity(page).setup().get()
             fun texts() = all(a.window.decorView).filterIsInstance<TextView>().map { it.text.toString() }
             if (page == LookActivity::class.java) {

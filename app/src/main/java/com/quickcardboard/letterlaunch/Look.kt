@@ -15,7 +15,9 @@ data class Look(
     val thickness: Int = 100,
     val glow: Int = 0,
     val fade: Int = 100,
+    /** Over 100 the ring may be larger than the widget. */
     val ringSize: Int = 100,
+    val iconSize: Int = 100,
     val ringCount: Int = Ring.COUNT,
     val names: Boolean = true,
     /** 0 none, 1 light, 2 strong. */
@@ -30,8 +32,11 @@ data class Look(
         const val AUTO = 0
         const val ACCENT = 1
 
+        val RING_SIZES = 60..200
+        val ICON_SIZES = 60..140
+
         val SOFT = Look()
-        val BARE = Look(thickness = 60, fade = 50, ringSize = 85, ringCount = 3, names = false, vibration = 0, motion = 60, pauseMs = 500)
+        val BARE = Look(thickness = 60, fade = 50, ringSize = 85, iconSize = 85, ringCount = 3, names = false, vibration = 0, motion = 60, pauseMs = 500)
         val GLOW = Look(ink = ACCENT, thickness = 130, glow = 80, fade = 170, motion = 130)
         val PRESETS = listOf(R.string.look_bare to BARE, R.string.look_soft to SOFT, R.string.look_glow to GLOW)
     }
@@ -70,7 +75,10 @@ class Tones(
                 if (!listening) {
                     listening = true
                     manager.addOnColorsChangedListener({ _, which ->
-                        if (which and WallpaperManager.FLAG_SYSTEM != 0) forget()
+                        if (which and WallpaperManager.FLAG_SYSTEM != 0) {
+                            forget()
+                            ClockWidget.refresh(context)
+                        }
                     }, Handler(Looper.getMainLooper()))
                 }
             }

@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.content.Intent
 import android.graphics.PixelFormat
 import android.graphics.Rect
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -105,8 +106,14 @@ class PadService : AccessibilityService() {
         val wm = getSystemService(WindowManager::class.java)
         if (bounds == null) {
             wm.removeView(pad)
+            pad.stage?.let(wm::removeView)
+            pad.stage = null
             Apps.refresh(this)
         } else {
+            // Only a ring larger than the widget needs more room than the widget has.
+            if (shownAt == null && Store.get(this).look.ringSize > 100)
+                pad.stage = Stage(pad, wholeScreen = true).also { wm.addView(it, stageParams()) }
+            size = bounds.width() to bounds.height()
             val params = WindowManager.LayoutParams(
                 bounds.width(), bounds.height(), bounds.left, bounds.top,
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
@@ -126,7 +133,25 @@ class PadService : AccessibilityService() {
         shownAt = bounds
     }
 
+    /** All of the screen, but leaving every touch to what is below. */
+    private fun stageParams() = WindowManager.LayoutParams(
+        WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
+        WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+        PixelFormat.TRANSLUCENT,
+    ).apply {
+        gravity = Gravity.TOP or Gravity.LEFT
+        layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        if (Build.VERSION.SDK_INT >= 30) fitInsetsTypes = 0
+        title = "LetterLaunchStage"
+    }
+
     companion object {
+        /** How large the widget was last seen, for previews. */
+        var size: Pair<Int, Int>? = null
+            private set
+
         /** For [Action]s, which only the service may do. */
         @SuppressLint("StaticFieldLeak") // Cleared when the service ends.
         var running: PadService? = null

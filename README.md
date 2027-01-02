@@ -61,6 +61,16 @@ Suggested apps can have their original icons, icons in the colours of the wallpa
 colour. The last uses the app's own single-colour icon on Android 13+, or makes one. Icon packs work too. Icons
 are drawn once and kept in storage, until the app is updated or another style is chosen.
 
+### Ring
+
+It shows up to 15 apps. It can be made larger than the widget, and then draws on a layer over the whole home
+screen that never takes touches.
+
+### Clock
+
+A second widget shows the time in one of five styles, in the colour of the line. Tapping it opens the phone's
+clock app.
+
 ### Gestures
 
 Shapes, swipes and single letters can open an app, run an action (flashlight, lock, screenshot, notifications,

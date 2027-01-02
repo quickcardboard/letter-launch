@@ -28,6 +28,7 @@ class MainActivity : PageActivity() {
         heading(R.string.customize)
         button(R.string.look) { open(LookActivity::class.java) }
         button(R.string.wallpaper_choose) { open(WallpaperActivity::class.java) }
+        text(R.string.gestures_about)
         button(R.string.gestures) { open(GesturesActivity::class.java) }
 
         heading(R.string.apps)

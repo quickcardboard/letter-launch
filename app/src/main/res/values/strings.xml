@@ -31,7 +31,7 @@
     <string name="draw_it">Draw it</string>
     <string name="swipes">Swipes</string>
     <string name="letters">Letters</string>
-    <string name="none">No app</string>
+    <string name="none">Not set</string>
     <string name="gone">App not installed</string>
     <string name="choose_app">Choose app</string>
     <string name="clear_app">Remove app</string>
@@ -101,7 +101,7 @@
     <string name="wait_time">wait %1$.1f seconds, so letters can have separate strokes</string>
     <string name="icons_original">Original</string>
     <string name="icons_colorized">Colorized</string>
-    <string name="gestures">Gestures, swipes and letters</string>
+    <string name="gestures">Gestures and actions</string>
     <string name="gestures_note">Shapes you set up yourself always come first. Each can open an app, run an action such as the flashlight, or use another app’s shortcut.</string>
     <string name="setting">%1$s: %2$s</string>
     <string name="seconds">%1$.2f s</string>
@@ -182,4 +182,10 @@
     <string name="backup_failed">The backup couldn’t be saved</string>
     <string name="backup_loaded">Backup restored</string>
     <string name="backup_bad">This isn’t a working DRWN backup. Nothing was changed.</string>
+    <string name="actions">Actions</string>
+    <string name="actions_note">Tap one and choose how to draw it: your own gesture, a swipe or a letter. Then draw that on your home screen, inside the drawing area.</string>
+    <string name="draw_new">Draw a new gesture</string>
+    <string name="replaces">%1$s (replaces %2$s)</string>
+    <string name="stop_using">Stop using %1$s</string>
+    <string name="gestures_about">Turn on the flashlight, lock the screen, take a screenshot and more, by drawing.</string>
 </resources>

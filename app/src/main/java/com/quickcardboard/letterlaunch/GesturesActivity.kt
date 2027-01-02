@@ -32,6 +32,9 @@ class GesturesActivity : PageActivity() {
         text(R.string.gestures_note)
         store.customKeys().forEach(::row)
         button(R.string.add_gesture, ::addGesture)
+        heading(R.string.actions)
+        text(R.string.actions_note)
+        Action.entries.forEach(::row)
         heading(R.string.swipes)
         Keys.SWIPES.forEach(::row)
         heading(R.string.letters)
@@ -43,6 +46,37 @@ class GesturesActivity : PageActivity() {
         val target = store.appFor(key)
         row(store.label(key), if (target == null) getString(R.string.none) else Apps.label(this, target) ?: getString(R.string.gone),
             target == null) { edit(key) }
+    }
+
+    /** An action and what it is drawn with. */
+    private fun row(action: Action) {
+        val keys = store.assigned().filterValues { it == action.id }.keys
+        row(getString(action.label), if (keys.isEmpty()) getString(R.string.none) else keys.joinToString(", ", transform = store::label),
+            keys.isEmpty()) { give(action, keys) }
+    }
+
+    /** Asks how to draw [action]. */
+    private fun give(action: Action, now: Set<String>) {
+        val ways = buildList {
+            add(getString(R.string.draw_new) to {
+                val key = Keys.custom(UUID.randomUUID().toString())
+                store.rename(key, getString(action.label))
+                store.assign(key, action.id)
+                teach(key)
+            })
+            for (key in Keys.SWIPES + Keys.LETTERS) if (key !in now) {
+                val used = store.appFor(key)?.let { Apps.label(this@GesturesActivity, it) }
+                add((if (used == null) store.label(key) else getString(R.string.replaces, store.label(key), used)) to
+                    { store.assign(key, action.id); refresh() })
+            }
+            for (key in now) add(size.coerceAtMost(1), getString(R.string.stop_using, store.label(key)) to {
+                if (Keys.isCustom(key)) store.delete(key) else store.assign(key, null)
+                refresh()
+            })
+        }
+        AlertDialog.Builder(this).setTitle(action.label)
+            .setItems(ways.map { it.first }.toTypedArray()) { _, i -> ways[i].second() }
+            .show()
     }
 
     private fun edit(key: String) {

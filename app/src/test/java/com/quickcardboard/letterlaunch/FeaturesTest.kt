@@ -70,6 +70,29 @@ class FeaturesTest {
         for (a in Action.entries) assertNotNull(a.name, Apps.icon(activity, a.id))
     }
 
+    @Test fun `an action can be given a swipe from its own list`() {
+        val a = Robolectric.buildActivity(GesturesActivity::class.java).setup().get()
+        fun tap() {
+            val name = all(a.window.decorView).filterIsInstance<TextView>().first { it.text == a.getString(R.string.action_torch) }
+            (name.parent as View).performClick()
+        }
+        fun pick(words: String) {
+            val dialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
+            val at = (0 until dialog.listView.adapter.count).first { dialog.listView.adapter.getItem(it) == words }
+            shadowOf(dialog.listView).performItemClick(at)
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+        }
+        val swipe = store.label(Keys.SWIPE_RIGHT)
+        tap(); pick(swipe)
+        assertEquals(Action.TORCH.id, store.appFor(Keys.SWIPE_RIGHT))
+        tap(); pick(a.getString(R.string.stop_using, swipe))
+        assertNull(store.appFor(Keys.SWIPE_RIGHT))
+        tap(); pick(a.getString(R.string.draw_new))
+        val key = store.customKeys().single()
+        assertEquals(Action.TORCH.id, store.appFor(key))
+        assertEquals(key, shadowOf(a).nextStartedActivity.getStringExtra(TeachActivity.KEY))
+    }
+
     @Test fun `an action that needs access says so`() {
         assertFalse(Apps.open(activity, Action.LOCK.id))
         assertEquals(activity.getString(R.string.action_needs_access), ShadowToast.getTextOfLatestToast())

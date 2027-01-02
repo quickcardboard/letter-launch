@@ -33,6 +33,10 @@ class InkTrail(private val density: Float) {
         }
     }
 
+    /** The colour and shape of the line, for what is drawn from now on. */
+    var ink = Color.WHITE
+    var look = Look()
+
     private val lines = ArrayList<Line>()
     private val paint = Paint()
 
@@ -70,15 +74,20 @@ class InkTrail(private val density: Float) {
             val left = if (line.cleared == 0L) 1f else 1 - (now - line.cleared) / CLEAR_MS
             smooth(line) { time ->
                 if (still) left else {
-                    val t = (1 - (now - time - STAY_MS) / FADE_MS).coerceIn(0f, 1f)
+                    val t = (1 - (now - time - STAY_MS * look.fade / 100) / (FADE_MS * look.fade / 100)).coerceIn(0f, 1f)
                     left * t * t * (3 - 2 * t)
                 }
             }
             if (count < 2) continue
             visible = true
-            // A faint shadow keeps the white readable on bright wallpapers without outlining it.
-            ribbon(canvas, 1.5f * density, 6f * density, Color.BLACK, 0.2f)
-            ribbon(canvas, 1.3f * density, 1.5f * density, Color.WHITE, 0.95f)
+            val wide = density * look.thickness / 100
+            // A faint shadow keeps the line readable on any wallpaper without outlining it.
+            ribbon(canvas, 1.5f * wide, 6f * density, if (Color.luminance(ink) > 0.3f) Color.BLACK else Color.WHITE, 0.2f)
+            if (look.glow > 0) {
+                ribbon(canvas, 1.5f * wide, 22f * density, ink, 0.22f * look.glow / 100)
+                ribbon(canvas, 1.5f * wide, 9f * density, ink, 0.4f * look.glow / 100)
+            }
+            ribbon(canvas, 1.3f * wide, 1.5f * density, ink, 0.95f)
         }
         return visible && !still
     }

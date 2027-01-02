@@ -6,13 +6,23 @@ import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.min
 
-/** An app as the search sees it. [uses] is how often it is opened, in any consistent unit. */
-class SearchApp(val label: String, val component: String, val uses: Float = 0f) {
+/**
+ * An app as the search sees it. [uses] is how often it is opened, in any consistent unit. [names] are
+ * what it can be found by; none means only by a gesture assigned to it.
+ */
+class SearchApp(
+    val label: String,
+    val component: String,
+    val uses: Float = 0f,
+    names: List<String> = listOf(label),
+) {
     /** What can be drawn to find it: the name from each word onwards, letters only. */
-    val starts: List<String> = Normalizer.normalize(label, Normalizer.Form.NFD)
-        .replace(Regex("\\p{M}+"), "").uppercase()
-        .split(Regex("[^A-Z]+")).filter { it.isNotEmpty() }
-        .let { words -> words.indices.map { words.drop(it).joinToString("") } }
+    val starts: List<String> = names.flatMap { name ->
+        Normalizer.normalize(name, Normalizer.Form.NFD)
+            .replace(Regex("\\p{M}+"), "").uppercase()
+            .split(Regex("[^A-Z]+")).filter { it.isNotEmpty() }
+            .let { words -> words.indices.map { words.drop(it).joinToString("") } }
+    }.distinct()
 }
 
 /**

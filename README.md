@@ -46,11 +46,32 @@ usage access permission it also counts how often each app was opened over the la
 Sixteen designs in eight palettes, under Settings > Wallpaper. `Wallpapers.kt` draws them at the size of the
 screen, so there are no image files; the area under the clock is kept plain for the drawing and the ring.
 
+### Look and feel
+
+The home screen stays empty; options only change what shows while drawing. There are three looks (Bare, Soft and
+Glow), and under them settings for the line, the ring, the pause, animations and vibration. The line is light or
+dark to suit the wallpaper, whoever set it.
+
+A circle can mark the drawing area, in any colour and transparency. On Android 13+, touches between the circle
+and the corners of the widget go to the launcher, so swiping there changes home screens.
+
 ### Icons
 
-Suggested apps can have their original icons, icons in the colours of the wallpaper palette, or a single
-colour. The last uses the app's own single-colour icon on Android 13+, or makes one. Icons are drawn once
-and kept in storage, until the app is updated or another style is chosen.
+Suggested apps can have their original icons, icons in the colours of the wallpaper or a palette, or a single
+colour. The last uses the app's own single-colour icon on Android 13+, or makes one. Icon packs work too. Icons
+are drawn once and kept in storage, until the app is updated or another style is chosen.
+
+### Gestures
+
+Shapes, swipes and single letters can open an app, run an action (flashlight, lock, screenshot, notifications,
+quick settings, recent apps, power menu, media) or open a shortcut from another app. Shortcuts that Android
+reserves for the phone's launcher can't be used.
+
+Apps can be hidden or given a nickname, and apps in a work profile are found like any other.
+
+### Backup
+
+Settings, gestures, learned drawings and app use can be saved to a file and restored on another phone.
 
 ### How the widget can be drawn on
 

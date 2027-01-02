@@ -20,6 +20,7 @@ class DrawActivity : Activity() {
             gravity = Gravity.CENTER
         }
         val pad = SearchPad(this).apply {
+            onDark = true
             onOpened = ::finish
             onTap = ::finish
             onHold = ::finish

@@ -26,9 +26,44 @@ class Store private constructor(private val context: Context) {
 
     private fun builtIn(id: Int) = Recognizer.readLetters(context.resources.openRawResource(id))
 
-    var showOutline: Boolean
+    /** Shows a circle on the widget, and only takes drawings inside it. */
+    var showCircle: Boolean
         get() = prefs.getBoolean("outline", false)
         set(value) = prefs.edit().putBoolean("outline", value).apply()
+
+    /** With its transparency. */
+    var circleColor: Int
+        get() = prefs.getInt("circle", 0x66FFFFFF)
+        set(value) = prefs.edit().putInt("circle", value).apply()
+
+    var look: Look
+        get() = Look().let { d ->
+            fun at(name: String, default: Int) = prefs.getInt("look/$name", default)
+            Look(at("ink", d.ink), at("thickness", d.thickness), at("glow", d.glow), at("fade", d.fade), at("ringSize", d.ringSize),
+                at("ringCount", d.ringCount), prefs.getBoolean("look/names", d.names), at("vibration", d.vibration),
+                at("motion", d.motion), at("pause", d.pauseMs))
+        }
+        set(l) = prefs.edit().putInt("look/ink", l.ink).putInt("look/thickness", l.thickness).putInt("look/glow", l.glow)
+            .putInt("look/fade", l.fade).putInt("look/ringSize", l.ringSize).putInt("look/ringCount", l.ringCount)
+            .putBoolean("look/names", l.names).putInt("look/vibration", l.vibration).putInt("look/motion", l.motion)
+            .putInt("look/pause", l.pauseMs).apply()
+
+    /** Package of the icon pack, or empty. */
+    var iconPack: String
+        get() = prefs.getString("pack", null).orEmpty()
+        set(value) = prefs.edit().putString("pack", value).apply()
+
+    /** Which of [Palette.ALL] colours the icons; -1 follows the wallpaper. */
+    var iconPalette: Int
+        get() = prefs.getInt("iconPalette", -1)
+        set(value) = prefs.edit().putInt("iconPalette", value).apply()
+
+    val iconColors: Palette get() = Palette.ALL.getOrNull(iconPalette) ?: Tones.get(context).palette
+
+    /** Android's number for the wallpaper last set from here, to notice when it was replaced. */
+    var wallpaperId: Int
+        get() = prefs.getInt(WALLPAPER_ID, -1)
+        set(value) = prefs.edit().putInt(WALLPAPER_ID, value).apply()
 
     /** How apps look in the ring. */
     var iconStyle: IconStyle
@@ -66,8 +101,45 @@ class Store private constructor(private val context: Context) {
     /** Flattened ComponentName assigned to [key]. */
     fun appFor(key: String): String? = prefs.getString("app/$key", null)
 
-    fun assign(key: String, app: String?) =
+    fun assign(key: String, app: String?) {
         prefs.edit().apply { if (app == null) remove("app/$key") else putString("app/$key", app) }.apply()
+        dropShortcuts()
+    }
+
+    fun shortcut(id: String): Shortcut? = prefs.getString("shortcut/${id.removePrefix(Shortcut.PREFIX)}", null)?.let(Shortcut::read)
+
+    /** Assign the returned id right away, as unused ones are dropped. */
+    fun addShortcut(shortcut: Shortcut): String {
+        val id = java.util.UUID.randomUUID().toString()
+        prefs.edit().putString("shortcut/$id", shortcut.save()).apply()
+        return Shortcut.PREFIX + id
+    }
+
+    private fun dropShortcuts() {
+        val used = assigned().values.toSet()
+        val unused = prefs.all.keys.filter { it.startsWith("shortcut/") && Shortcut.PREFIX + it.removePrefix("shortcut/") !in used }
+        if (unused.isNotEmpty()) prefs.edit().apply { unused.forEach(::remove) }.apply()
+    }
+
+    fun isHidden(app: String) = prefs.contains("hidden/$app")
+    fun hide(app: String, hidden: Boolean) =
+        prefs.edit().apply { if (hidden) putBoolean("hidden/$app", true) else remove("hidden/$app") }.apply()
+
+    /** Another name to find [app] by. */
+    fun nickname(app: String): String? = prefs.getString("nick/$app", null)
+    fun setNickname(app: String, name: String) =
+        prefs.edit().apply { if (name.isBlank()) remove("nick/$app") else putString("nick/$app", name.trim()) }.apply()
+
+    /** Apps that are hidden or have a nickname. */
+    fun adjusted(): Set<String> = prefs.all.keys.filter { it.startsWith("hidden/") || it.startsWith("nick/") }
+        .map { it.substringAfter('/') }.toSet()
+
+    fun backup() = Backup.write(prefs, usage)
+
+    fun restore(text: String) = Backup.read(text, prefs, usage).also {
+        cached = null
+        cachedJoined = null
+    }
 
     fun customKeys(): List<String> = prefs.all.keys.filter { it.startsWith("name/") }
         .map { it.removePrefix("name/") }.sortedBy { label(it).lowercase() }
@@ -101,6 +173,7 @@ class Store private constructor(private val context: Context) {
 
     fun delete(key: String) {
         prefs.edit().remove("ink/$key").remove("name/$key").remove("app/$key").apply()
+        dropShortcuts()
         cached = null
         cachedJoined = null
     }
@@ -169,6 +242,7 @@ class Store private constructor(private val context: Context) {
     }
 
     companion object {
+        const val WALLPAPER_ID = "wallpaperId"
         private const val HALF_LIFE_DAYS = 30f
         /** Learned drawings per app; older ones make way as handwriting changes. */
         private const val KEEP = 5

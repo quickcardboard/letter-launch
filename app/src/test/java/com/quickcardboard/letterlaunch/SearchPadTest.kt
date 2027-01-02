@@ -400,6 +400,47 @@ class SearchPadTest {
         assertEquals(1, org.json.JSONArray(prefs.getString("learned/b", "[]")).length())
     }
 
+    @Test fun `the look decides how many apps and how long to pause`() {
+        Store.get(activity).look = Look(ringCount = 2, pauseMs = 600)
+        try {
+            down(*l)
+            assertEquals("not yet", 0, shown().size)
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(600))
+            look()
+            assertEquals(listOf("Lens", "Letterbox"), shown())
+            slide(at, spot(1))
+            assertEquals("app.letterbox", lift())
+        } finally {
+            Store.get(activity).look = Look.SOFT
+        }
+    }
+
+    @Test fun `trying things out opens nothing`() {
+        pad.trial = true
+        down(*l)
+        assertEquals(5, shown().size)
+        assertNull(lift())
+        down(*l)
+        slide(at, spot(2))
+        assertNull(lift())
+        assertEquals(false, Store.get(activity).hasLearned())
+    }
+
+    @Test fun `an action can be repeated at once`() {
+        val store = Store.get(activity)
+        store.assign("letter:L", Action.NEXT.id)
+        try {
+            val audio = shadowOf(activity.getSystemService(android.media.AudioManager::class.java))
+            for (n in 1..3) {
+                down(*l)
+                assertNull(lift())
+                assertEquals(2 * n, audio.dispatchedMediaKeyEvents.size)
+            }
+        } finally {
+            store.assign("letter:L", null)
+        }
+    }
+
     @Test fun `only the latest drawings are kept`() {
         val store = Store.get(activity)
         val shape = Recognizer.normalize(listOf(floatArrayOf(0f, 0f, 50f, 90f, 100f, 0f)))!! + 1f

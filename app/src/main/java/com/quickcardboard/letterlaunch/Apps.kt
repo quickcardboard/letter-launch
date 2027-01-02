@@ -9,11 +9,14 @@ import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.LauncherApps
 import android.graphics.drawable.Drawable
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
+import android.os.UserHandle
+import android.os.UserManager
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.Gravity
@@ -25,17 +28,56 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.TextView
+import android.widget.Toast
 import java.util.concurrent.Executors
 
 object Apps {
-    fun label(context: Context, component: String): String? = runCatching {
+    /** An app's id is its component, followed by the number of its profile if that isn't the user's own. */
+    private class Id(val component: ComponentName, val profile: UserHandle?)
+
+    private fun parse(context: Context, id: String): Id? {
+        val component = ComponentName.unflattenFromString(id.substringBefore(PROFILE)) ?: return null
+        if (PROFILE !in id) return Id(component, null)
+        val profile = id.substringAfter(PROFILE).toLongOrNull()?.let(context.getSystemService(UserManager::class.java)::getUserForSerialNumber)
+        return profile?.let { Id(component, it) }
+    }
+
+    private fun work(context: Context, id: Id) = context.getSystemService(LauncherApps::class.java)
+        .getActivityList(id.component.packageName, id.profile).first { it.componentName == id.component }
+
+    /** Null if it isn't there any more. Also knows [Action]s and [Shortcut]s, as do [icon] and [open]. */
+    fun label(context: Context, id: String): String? = runCatching {
+        Action.of(id)?.let { return context.getString(it.label) }
+        if (id.startsWith(Shortcut.PREFIX)) return Store.get(context).shortcut(id)?.label
+        val app = parse(context, id)!!
+        if (app.profile != null) return context.getString(R.string.work_app, work(context, app).label)
         val pm = context.packageManager
-        pm.getActivityInfo(ComponentName.unflattenFromString(component)!!, 0).loadLabel(pm).toString()
+        pm.getActivityInfo(app.component, 0).loadLabel(pm).toString()
     }.getOrNull()
 
-    fun icon(context: Context, component: String): Drawable? = runCatching {
-        context.packageManager.getActivityIcon(ComponentName.unflattenFromString(component)!!)
+    fun icon(context: Context, id: String): Drawable? = runCatching {
+        Action.of(id)?.let { return it.icon(context) }
+        if (id.startsWith(Shortcut.PREFIX)) return Store.get(context).shortcut(id)?.icon(context)
+        val app = parse(context, id)!!
+        val pack = Store.get(context).iconPack.takeIf { it.isNotEmpty() }
+            ?.let { IconPack.get(context, it)?.icon(app.component.flattenToString()) }
+        when {
+            app.profile != null -> pack?.let { context.packageManager.getUserBadgedIcon(it, app.profile) } ?: work(context, app).getBadgedIcon(0)
+            else -> pack ?: context.packageManager.getActivityIcon(app.component)
+        }
     }.getOrNull()
+
+    /** What a drawing can lead to: apps that aren't hidden, and whatever gestures are [assigned] to. */
+    fun forSearch(context: Context, assigned: Collection<String>): List<SearchApp> {
+        val store = Store.get(context)
+        val shown = all.filterNot { store.isHidden(it.component) }
+        val there = shown.mapTo(HashSet()) { it.component }
+        return shown + assigned.distinct().filter { it !in there }.mapNotNull { id ->
+            val label = all.find { it.component == id }?.label
+                ?: label(context, id).takeIf { Action.of(id) != null || id.startsWith(Shortcut.PREFIX) }
+            label?.let { SearchApp(it, id, store.uses(id), names = emptyList()) }
+        }
+    }
 
     /** Every app that can be opened, as of the last [refresh]. */
     @Volatile var all: List<SearchApp> = emptyList()
@@ -43,6 +85,7 @@ object Apps {
 
     private val worker = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
+    private const val PROFILE = '#'
     private const val ICONS_READY = 30
 
     /** Reading every label is slow, so this happens off the main thread. */
@@ -63,8 +106,9 @@ object Apps {
                 .distinctBy { it.first }
                 .map { (name, label) ->
                     val id = name.flattenToString()
-                    SearchApp(label, id, maxOf(store.uses(id), opens[name.packageName] ?: 0f))
+                    SearchApp(label, id, maxOf(store.uses(id), opens[name.packageName] ?: 0f), listOfNotNull(store.nickname(id), label))
                 }
+                .plus(workApps(app, versions))
                 .sortedBy { it.label.lowercase() }
             main.post {
                 // So that they are at hand for the ring.
@@ -74,19 +118,51 @@ object Apps {
         }
     }
 
-    fun open(context: Context, component: String): Boolean {
-        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-            .setComponent(ComponentName.unflattenFromString(component))
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
-        try {
-            context.startActivity(intent)
-        } catch (_: ActivityNotFoundException) {
-            return false // Uninstalled a moment ago.
-        } catch (_: SecurityException) {
-            return false
+    /** Apps in a work profile, if there is one. */
+    private fun workApps(context: Context, versions: HashMap<String, String>): List<SearchApp> = runCatching {
+        val users = context.getSystemService(UserManager::class.java)
+        val store = Store.get(context)
+        users.userProfiles.filter { it != Process.myUserHandle() && !users.isQuietModeEnabled(it) }.flatMap { profile ->
+            context.getSystemService(LauncherApps::class.java).getActivityList(null, profile).map {
+                val id = it.componentName.flattenToString() + PROFILE + users.getSerialNumberForUser(profile)
+                versions[id] = "${it.applicationInfo.sourceDir} ${Build.TIME}"
+                val name = it.label.toString()
+                SearchApp(context.getString(R.string.work_app, name), id, store.uses(id), listOfNotNull(store.nickname(id), name))
+            }
         }
-        Store.get(context).countUse(component)
-        return true
+    }.getOrDefault(emptyList())
+
+    fun open(context: Context, id: String): Boolean {
+        val done = Action.of(id)?.run(context) ?: start(context, id)
+        if (done) Store.get(context).countUse(id)
+        return done
+    }
+
+    private fun start(context: Context, id: String): Boolean = try {
+        if (id.startsWith(Shortcut.PREFIX)) {
+            val intent = Store.get(context).shortcut(id)?.intent(context)
+            if (intent != null) context.startActivity(intent)
+            else Toast.makeText(context, R.string.shortcut_gone, Toast.LENGTH_LONG).show()
+            intent != null
+        } else {
+            val app = parse(context, id)
+            when {
+                app == null -> false
+                app.profile != null -> {
+                    context.getSystemService(LauncherApps::class.java).startMainActivity(app.component, app.profile, null, null)
+                    true
+                }
+                else -> {
+                    context.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(app.component)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED))
+                    true
+                }
+            }
+        }
+    } catch (_: ActivityNotFoundException) {
+        false // Uninstalled a moment ago.
+    } catch (_: SecurityException) {
+        false
     }
 
     fun canSeeUsage(context: Context) = context.getSystemService(AppOpsManager::class.java)

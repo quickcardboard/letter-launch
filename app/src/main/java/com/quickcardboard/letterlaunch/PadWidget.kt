@@ -21,8 +21,9 @@ class PadWidget : AppWidgetProvider() {
             AppWidgetManager.getInstance(context).updateAppWidget(component(context), views(context))
 
         private fun views(context: Context) = RemoteViews(context.packageName, R.layout.widget).apply {
-            setInt(R.id.pad, "setBackgroundResource",
-                if (Store.get(context).showOutline) R.drawable.outline else android.R.color.transparent)
+            val store = Store.get(context)
+            if (store.showCircle) setImageViewBitmap(R.id.circle, Circle.picture(store.circleColor))
+            else setImageViewResource(R.id.circle, android.R.color.transparent)
             setOnClickPendingIntent(R.id.pad, PendingIntent.getActivity(
                 context, 0, Intent(context, DrawActivity::class.java),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))

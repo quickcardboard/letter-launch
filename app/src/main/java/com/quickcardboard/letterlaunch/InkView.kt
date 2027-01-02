@@ -24,7 +24,21 @@ open class InkView(context: Context, private val pauseMs: () -> Int) : View(cont
     private val trail = InkTrail(density)
 
     private val finish = Runnable { onDrawing(done.toList()); clear() }
-    private val hold = Runnable { clear(); performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); onHold() }
+    private val hold = Runnable { clear(); if (look.vibration > 0) performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); onHold() }
+
+    protected var look = Look()
+        private set
+
+    /** Whether this sits on something dark, rather than straight on the wallpaper. */
+    var onDark = false
+    protected fun tones() = Tones.get(context).let { if (onDark) it.dark() else it }
+
+    /** The first touch of a drawing. */
+    protected open fun onBegin() {
+        look = Store.get(context).look
+        trail.look = look
+        trail.ink = tones().ink(look)
+    }
 
     /** The ink changed. [unfinished] while the last stroke is still being drawn. */
     protected open fun onInk(strokes: List<Stroke>, unfinished: Boolean) = Unit
@@ -60,6 +74,7 @@ open class InkView(context: Context, private val pauseMs: () -> Int) : View(cont
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 removeCallbacks(finish)
+                if (done.isEmpty()) onBegin()
                 pointer = e.getPointerId(0)
                 current = mutableListOf(e.x, e.y)
                 moved = false

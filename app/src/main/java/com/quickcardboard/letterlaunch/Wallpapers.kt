@@ -22,20 +22,34 @@ import kotlin.random.Random
  * The sky goes from [top] through [mid] to [low] at the horizon. Shapes use [near] and [deep], with
  * [accent] and [second] to set them off.
  */
-class Palette(val name: Int, top: String, mid: String, low: String, near: String, deep: String, accent: String, second: String) {
-    val top = Color.parseColor(top)
-    val mid = Color.parseColor(mid)
-    val low = Color.parseColor(low)
-    val near = Color.parseColor(near)
-    val deep = Color.parseColor(deep)
-    val accent = Color.parseColor(accent)
-    val second = Color.parseColor(second)
+class Palette(
+    val name: Int, val top: Int, val mid: Int, val low: Int, val near: Int, val deep: Int, val accent: Int, val second: Int,
+) {
+    constructor(name: Int, top: String, mid: String, low: String, near: String, deep: String, accent: String, second: String) :
+        this(name, Color.parseColor(top), Color.parseColor(mid), Color.parseColor(low), Color.parseColor(near),
+            Color.parseColor(deep), Color.parseColor(accent), Color.parseColor(second))
+
+    /** The same for palettes with the same colours. */
+    val code = listOf(top, mid, low, near, deep, accent, second).hashCode()
 
     /** For icons: a dark disc and a pale symbol. */
     val symbolBack = blend(this.mid, this.near, 0.35f)
     val symbol = blend(this.accent, Color.WHITE, 0.72f)
 
     companion object {
+        /** From the main colours of any picture. */
+        fun from(primary: Int, secondary: Int?, tertiary: Int?): Palette {
+            val hsv = FloatArray(3)
+            fun tone(color: Int, value: Float, most: Float = 0.85f): Int {
+                Color.colorToHSV(color, hsv)
+                return Color.HSVToColor(floatArrayOf(hsv[0], minOf(hsv[1], most), value))
+            }
+            val other = secondary ?: primary
+            val third = tertiary ?: other
+            return Palette(R.string.color_wallpaper, tone(primary, 0.16f), tone(primary, 0.28f), tone(other, 0.68f), tone(primary, 0.46f),
+                tone(primary, 0.1f), tone(third, 0.95f, 0.6f), tone(other, 0.95f, 0.35f))
+        }
+
         val ALL = listOf(
             Palette(R.string.color_lagoon, "#06222F", "#0C4653", "#35A79C", "#1F7F86", "#051B27", "#FF8F6B", "#F7D08A"),
             Palette(R.string.color_sunset, "#1A1240", "#55286A", "#F2785C", "#A23A6C", "#1B0F36", "#FFD166", "#FF9E80"),

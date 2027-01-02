@@ -30,6 +30,7 @@ class PadService : AccessibilityService() {
     private var home: String? = null
 
     override fun onServiceConnected() {
+        running = this
         Apps.refresh(this)
         pad = SearchPad(this).apply {
             onTap = {
@@ -37,6 +38,7 @@ class PadService : AccessibilityService() {
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
             onHold = ::stepAside
+            followsCircle = true
         }
         schedule()
     }
@@ -56,6 +58,7 @@ class PadService : AccessibilityService() {
     override fun onInterrupt() = Unit
 
     override fun onUnbind(intent: Intent?): Boolean {
+        running = null
         handler.removeCallbacksAndMessages(null)
         place(null)
         return super.onUnbind(intent)
@@ -123,9 +126,14 @@ class PadService : AccessibilityService() {
         shownAt = bounds
     }
 
-    private companion object {
-        const val PAD_ID = "com.quickcardboard.letterlaunch:id/pad"
-        const val SETTLE_MS = 120L
-        const val STEP_ASIDE_MS = 8_000L
+    companion object {
+        /** For [Action]s, which only the service may do. */
+        @SuppressLint("StaticFieldLeak") // Cleared when the service ends.
+        var running: PadService? = null
+            private set
+
+        private const val PAD_ID = "com.quickcardboard.letterlaunch:id/pad"
+        private const val SETTLE_MS = 120L
+        private const val STEP_ASIDE_MS = 8_000L
     }
 }

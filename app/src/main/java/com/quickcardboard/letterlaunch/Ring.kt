@@ -15,15 +15,16 @@ import kotlin.math.sin
  * app, and [CANCEL]. They leave a gap for letters that end in a downstroke.
  *
  * The ring goes around the ink, whose middle is at [inkY], as far as it can without leaving the pad.
+ * [size] scales it, 1 being normal.
  */
-class Ring(width: Int, height: Int, density: Float, inkY: Float = height / 2f) {
+class Ring(width: Int, height: Int, density: Float, inkY: Float = height / 2f, size: Float = 1f) {
     val cx = width / 2f
     private val room = min(width, height) / 2f
     /** Icons shrink along with a small widget. */
-    private val scale = density * (room / (200 * density)).coerceIn(0.4f, 1f)
+    private val scale = density * (room / (200 * density)).coerceIn(0.4f, 1f) * size
     private val above = (SIZES[0] / 2 + 8) * scale + NAME * density
     private val below = (SIZES[MORE] / 2 + 8) * scale
-    val radius = minOf(room - (SIZES[0] / 2 + 8) * scale, (height - above - below) / 2, 160 * density)
+    val radius = minOf(room - (SIZES[0] / 2 + 8) * scale, (height - above - below) / 2, 160 * density * size)
     val cy = inkY.coerceIn(radius + above, max(radius + above, height - radius - below))
     /** Middle of the chosen app's name, over the top icon. */
     val nameY = cy - radius - above + NAME * density / 2

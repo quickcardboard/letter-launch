@@ -125,7 +125,11 @@ class WallpaperActivity : Activity() {
             }.getOrDefault(0) != 0
             runOnUiThread {
                 buttons.forEach { it.isEnabled = true }
-                if (done) Store.get(this).palette = p
+                if (done) Store.get(this).let {
+                    it.palette = p
+                    it.wallpaperId = WallpaperManager.getInstance(this).getWallpaperId(WallpaperManager.FLAG_SYSTEM)
+                    Tones.forget()
+                }
                 Toast.makeText(this, if (done) R.string.wallpaper_done else R.string.wallpaper_failed, Toast.LENGTH_SHORT).show()
             }
         }

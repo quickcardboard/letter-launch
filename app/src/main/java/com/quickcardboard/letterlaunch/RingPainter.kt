@@ -26,6 +26,10 @@ class RingPainter(private val context: Context) {
         var wanted = true
     }
 
+    var look = Look()
+    /** The edge of the app that would open. */
+    var edge = Color.WHITE
+
     private val spots = LinkedHashMap<String, Spot>()
     private var last = 0L
 
@@ -50,7 +54,7 @@ class RingPainter(private val context: Context) {
         // After a break there is nothing to continue from.
         val passed = (now - last).coerceIn(0, 32)
         last = now
-        val step = if (ValueAnimator.areAnimatorsEnabled()) 1 - exp(-passed / EASE_MS) else 1f
+        val step = if (ValueAnimator.areAnimatorsEnabled() && look.motion > 0) 1 - exp(-passed / (EASE_MS * look.motion / 100)) else 1f
         var moving = false
         fun ease(from: Float, to: Float, near: Float): Float {
             val next = from + (to - from) * step
@@ -66,7 +70,7 @@ class RingPainter(private val context: Context) {
             val key = if (i < Ring.COUNT) results.getOrNull(i)?.component ?: continue else "$i"
             val s = spots.getOrPut(key) {
                 Spot(ring.cx + (ring.x(i) - ring.cx) * 0.75f, ring.cy + (ring.y(i) - ring.cy) * 0.75f,
-                    ring.size(i) * 0.5f, now + if (step < 1f) i * STAGGER_MS else 0)
+                    ring.size(i) * 0.5f, now + if (step < 1f) i * STAGGER_MS * look.motion / 100 else 0)
             }
             s.wanted = true
             if (now < s.from) {
@@ -105,6 +109,7 @@ class RingPainter(private val context: Context) {
         nameY = ease(nameY, ring.nameY, 0.5f)
         nameAlpha = ease(nameAlpha, if (visible) 1f else 0f, 0.02f)
         textAlpha = ease(textAlpha, 1f, 0.01f)
+        if (!look.names) return moving
         val tall = context.dp(18).toFloat()
         paint.color = Color.argb((SHADE * nameAlpha).roundToInt(), 0, 0, 0)
         canvas.drawRoundRect(RectF(ring.cx - nameWide, nameY - tall, ring.cx + nameWide, nameY + tall), tall, tall, paint)
@@ -116,10 +121,10 @@ class RingPainter(private val context: Context) {
     private fun drawSpot(canvas: Canvas, key: String, s: Spot) {
         val half = s.size / 2
         val button = key == "${Ring.MORE}" || key == "${Ring.CANCEL}"
-        // Only the chosen one has an edge, in white. The buttons are discs that turn from dark to white.
+        // Only the chosen one has an edge, and the buttons are discs that turn from dark to white.
         val tone = (255 * s.glow).roundToInt()
         paint.color = if (button) Color.argb(((SHADE + (255 - SHADE) * s.glow) * s.alpha).roundToInt(), tone, tone, tone)
-            else Color.argb((255 * s.glow * s.alpha).roundToInt(), 255, 255, 255)
+            else fade(edge, s.glow * s.alpha)
         canvas.drawCircle(s.x, s.y, half + context.dp(4) * (if (button) 0.5f else s.glow), paint)
         if (button) {
             sign.color = Color.argb((255 * s.alpha).roundToInt(), 255 - tone, 255 - tone, 255 - tone)

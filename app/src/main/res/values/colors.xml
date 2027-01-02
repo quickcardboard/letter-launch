@@ -3,4 +3,5 @@
     <color name="accent_dark">#303F9F</color>
     <color name="surface">#FFFFFF</color>
     <color name="icon_back">#0E1214</color>
+    <color name="page">#F4F5F8</color>
 </resources>

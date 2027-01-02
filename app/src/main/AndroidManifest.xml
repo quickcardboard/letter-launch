@@ -18,6 +18,16 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.HOME" />
         </intent>
+        <intent>
+            <action android:name="android.intent.action.CREATE_SHORTCUT" />
+        </intent>
+        <!-- Icon packs -->
+        <intent>
+            <action android:name="org.adw.launcher.THEMES" />
+        </intent>
+        <intent>
+            <action android:name="com.novalauncher.THEME" />
+        </intent>
     </queries>
 
     <application
@@ -42,6 +52,10 @@
         <activity android:name=".TeachActivity" android:exported="false" />
 
         <activity android:name=".SetupActivity" android:exported="false" />
+
+        <activity android:name=".GesturesActivity" android:exported="false" />
+
+        <activity android:name=".LookActivity" android:exported="false" android:theme="@style/App.Look" />
 
         <activity
             android:name=".DrawActivity"

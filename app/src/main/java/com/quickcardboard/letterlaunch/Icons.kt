@@ -43,6 +43,7 @@ object Icons {
 
     /** Takes note of the installed [apps] with their versions, and saves every icon. [first] also stay in memory. */
     fun prepare(context: Context, apps: Map<String, String>, first: List<String>) {
+        pack = Store.get(context).iconPack.let { it to version(context, it) }
         synchronized(this) {
             val icons = current(context)
             for ((component, version) in versions) if (apps[component] != version) icons.remove(component)
@@ -60,12 +61,22 @@ object Icons {
         }
     }
 
-    private fun folder(context: Context): File {
+    /** The icon pack in use and its version. */
+    @Volatile private var pack: Pair<String, String>? = null
+    private fun version(context: Context, name: String) = if (name.isEmpty()) "" else IconPack.version(context, name)
+
+    /** Everything that decides how an icon is drawn. */
+    private fun look(context: Context): String {
         val store = Store.get(context)
-        val look = if (store.iconStyle == IconStyle.ORIGINAL) "" else "-${Palette.ALL.indexOf(store.palette)}"
-        // The number goes up when the drawing of icons changes.
-        return File(context.cacheDir, "icons/1-${store.iconStyle.name.lowercase()}$look-${context.dp(SIZE)}")
+        val colors = if (store.iconStyle == IconStyle.ORIGINAL) "" else store.iconColors.code.toString(16)
+        // This is asked for every frame, so the version is only looked up now and then.
+        if (pack?.first != store.iconPack) pack = store.iconPack to version(context, store.iconPack)
+        return "${store.iconStyle} $colors ${pack?.second}"
     }
+
+    // The number goes up when the drawing of icons changes.
+    private fun folder(context: Context) =
+        File(context.cacheDir, "icons/2-${fileName(look(context), "")}-${context.dp(SIZE)}")
 
     private fun fileName(component: String, version: String) =
         MessageDigest.getInstance("SHA-256").digest("$component $version".toByteArray()).take(16).joinToString("") { "%02x".format(it) }
@@ -76,11 +87,10 @@ object Icons {
         val file = version?.let { File(folder(context), fileName(component, it)) }
         if (file != null && file.exists()) BitmapFactory.decodeFile(file.path)?.let { return it }
         val store = Store.get(context)
-        val style = store.iconStyle
-        val colors = store.palette
-        val made = Apps.icon(context, component)?.let { runCatching { draw(it, context.dp(SIZE), style, colors) }.getOrNull() }
+        val look = look(context)
+        val made = Apps.icon(context, component)?.let { runCatching { draw(it, context.dp(SIZE), store.iconStyle, store.iconColors) }.getOrNull() }
         // Not being able to save only means drawing it again next time.
-        if (made != null && file != null && style == store.iconStyle && colors == store.palette) runCatching {
+        if (made != null && file != null && look == look(context)) runCatching {
             file.parentFile?.mkdirs()
             val part = File.createTempFile("icon", null, context.cacheDir)
             part.outputStream().use { made.compress(Bitmap.CompressFormat.PNG, 100, it) }
@@ -102,20 +112,17 @@ object Icons {
     }
 
     fun get(context: Context, component: String): Bitmap? {
-        val store = Store.get(context)
-        val style = store.iconStyle
-        val colors = store.palette
+        val look = look(context)
         synchronized(this) { current(context).let { if (component in it) return it[component] } }
         // Not inside the lock, as that would hold up drawing.
         val made = make(context, component)
-        synchronized(this) { if (style == store.iconStyle && colors == store.palette) current(context)[component] = made }
+        synchronized(this) { if (look == look(context)) current(context)[component] = made }
         return made
     }
 
     /** The icons in the present style. Call while holding the lock. */
     private fun current(context: Context): HashMap<String, Bitmap?> {
-        val store = Store.get(context)
-        val now = store.iconStyle to store.palette.takeIf { store.iconStyle != IconStyle.ORIGINAL }
+        val now = look(context)
         if (cachedFor != now) cache.clear()
         cachedFor = now
         return cache

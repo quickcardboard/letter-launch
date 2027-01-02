@@ -42,6 +42,7 @@ object Apps {
 
     private val worker = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
+    private const val ICONS_READY = 30
 
     /** Reading every label is slow, so this happens off the main thread. */
     fun refresh(context: Context, done: () -> Unit = {}) {
@@ -58,7 +59,11 @@ object Apps {
                     SearchApp(label, id, maxOf(store.uses(id), opens[name.packageName] ?: 0f))
                 }
                 .sortedBy { it.label.lowercase() }
-            main.post(done)
+            main.post {
+                // So that they are at hand for the ring.
+                Icons.load(app, all.sortedByDescending { it.uses }.take(ICONS_READY).map { it.component })
+                done()
+            }
         }
     }
 

@@ -382,6 +382,24 @@ class SearchPadTest {
         assertEquals(true, Store.get(activity).hasLearned())
     }
 
+    @Test fun `the same first letter takes two picks in a row, and the latest choice wins`() {
+        val store = Store.get(activity)
+        assertEquals(false, store.pickedAgain("b", "a"))
+        store.accepted("a")
+        assertEquals(false, store.pickedAgain("b", "a"))
+        assertEquals(false, store.pickedAgain("c", "a"))
+        assertEquals(false, store.pickedAgain("b", "a"))
+        assertEquals(true, store.pickedAgain("b", "a"))
+        val shape = Recognizer.normalize(listOf(floatArrayOf(0f, 0f, 0f, 50f, 0f, 100f, 60f, 100f)))!! + 1f
+        val other = Recognizer.normalize(listOf(floatArrayOf(0f, 0f, 80f, 0f, 0f, 90f, 80f, 90f)))!! + 1f
+        store.learn("a", shape)
+        store.learn("a", other)
+        store.learn("b", shape)
+        val prefs = activity.getSharedPreferences("letterlaunch", 0)
+        assertEquals("only the other shape is left", 1, org.json.JSONArray(prefs.getString("learned/a", "[]")).length())
+        assertEquals(1, org.json.JSONArray(prefs.getString("learned/b", "[]")).length())
+    }
+
     @Test fun `only the latest drawings are kept`() {
         val store = Store.get(activity)
         val shape = Recognizer.normalize(listOf(floatArrayOf(0f, 0f, 50f, 90f, 100f, 0f)))!! + 1f

@@ -30,7 +30,7 @@ import kotlin.math.min
 class WallpaperActivity : Activity() {
     private val worker = Executors.newSingleThreadExecutor()
     private val saved by lazy { getPreferences(MODE_PRIVATE) }
-    private var design = Wallpaper.THREAD
+    private var design = Wallpaper.TIDE
     private var colors = Palette.ALL[0]
     private var wanted = 0
 
@@ -125,6 +125,7 @@ class WallpaperActivity : Activity() {
             }.getOrDefault(0) != 0
             runOnUiThread {
                 buttons.forEach { it.isEnabled = true }
+                if (done) Store.get(this).palette = p
                 Toast.makeText(this, if (done) R.string.wallpaper_done else R.string.wallpaper_failed, Toast.LENGTH_SHORT).show()
             }
         }
@@ -143,7 +144,8 @@ class WallpaperActivity : Activity() {
         val canvas = Canvas(bitmap)
         canvas.drawColor(p.mid)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        canvas.drawRect(0f, size / 2f, size.toFloat(), size.toFloat(), paint.apply { color = p.near })
+        canvas.drawRect(0f, size / 2f, size / 2f, size.toFloat(), paint.apply { color = p.near })
+        canvas.drawRect(size / 2f, size / 2f, size.toFloat(), size.toFloat(), paint.apply { color = p.low })
         canvas.drawCircle(size / 2f, size / 2f, size * 0.17f, paint.apply { color = p.accent })
         return bitmap
     }

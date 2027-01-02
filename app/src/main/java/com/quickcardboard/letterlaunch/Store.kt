@@ -30,6 +30,16 @@ class Store private constructor(private val context: Context) {
         get() = prefs.getBoolean("outline", false)
         set(value) = prefs.edit().putBoolean("outline", value).apply()
 
+    /** How apps look in the ring. */
+    var iconStyle: IconStyle
+        get() = IconStyle.entries.find { it.name == prefs.getString("icons", null) } ?: IconStyle.ORIGINAL
+        set(value) = prefs.edit().putString("icons", value.name).apply()
+
+    /** The colours of the wallpaper last set from here. */
+    var palette: Palette
+        get() = Palette.ALL.getOrElse(prefs.getInt("palette", 0)) { Palette.ALL[0] }
+        set(value) = prefs.edit().putInt("palette", Palette.ALL.indexOf(value)).apply()
+
     /** How long to wait after a stroke before opening the top app. 0 means letters are joined in one stroke. */
     var waitMs: Int
         get() = prefs.getInt("wait", 0)
@@ -95,8 +105,22 @@ class Store private constructor(private val context: Context) {
         cachedJoined = null
     }
 
+    /**
+     * The user picked [component] although [shown], which has the same first letter, came first. True the
+     * second time in a row: once can be an exception, twice is a habit.
+     */
+    fun pickedAgain(component: String, shown: String): Boolean {
+        val again = prefs.getString("instead/$shown", null) == component
+        prefs.edit().apply { if (again) remove("instead/$shown") else putString("instead/$shown", component) }.apply()
+        return again
+    }
+
+    /** [shown] came first and that was right. */
+    fun accepted(shown: String) = prefs.edit().remove("instead/$shown").apply()
+
     /** Remembers a drawing, normalized and followed by its stroke count, as meaning [component]. */
     fun learn(component: String, drawing: FloatArray) {
+        unlearn(component, drawing)
         val old = JSONArray(prefs.getString("learned/$component", "[]"))
         val all = JSONArray()
         for (i in maxOf(0, old.length() - KEEP + 1) until old.length()) all.put(old.get(i))
@@ -104,6 +128,23 @@ class Store private constructor(private val context: Context) {
         prefs.edit().putString("learned/$component", all.toString()).apply()
         cached = null
         cachedJoined = null
+    }
+
+    /** The latest choice counts, so drawings like this one no longer mean any other app. */
+    private fun unlearn(component: String, drawing: FloatArray) {
+        val edit = prefs.edit()
+        for ((key, value) in prefs.all) {
+            if (!key.startsWith("learned/") || key == "learned/$component") continue
+            val all = JSONArray(value as String)
+            val kept = JSONArray()
+            for (i in 0 until all.length()) {
+                val a = all.getJSONArray(i)
+                val other = FloatArray(a.length()) { a.getDouble(it).toFloat() }
+                if (Recognizer.distance(other, drawing) > SAME_DRAWING) kept.put(a)
+            }
+            if (kept.length() == 0) edit.remove(key) else if (kept.length() < all.length()) edit.putString(key, kept.toString())
+        }
+        edit.apply()
     }
 
     fun hasLearned() = prefs.all.keys.any { it.startsWith("learned/") }
@@ -131,6 +172,7 @@ class Store private constructor(private val context: Context) {
         private const val HALF_LIFE_DAYS = 30f
         /** Learned drawings per app; older ones make way as handwriting changes. */
         private const val KEEP = 5
+        private const val SAME_DRAWING = 0.1f
         @SuppressLint("StaticFieldLeak") // Holds the application context.
         private var instance: Store? = null
         fun get(context: Context) = instance ?: Store(context.applicationContext).also { instance = it }

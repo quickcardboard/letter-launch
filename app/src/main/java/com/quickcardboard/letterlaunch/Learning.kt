@@ -16,9 +16,14 @@ object Learning {
         val search = Search(store.recognizer, store.joinedRecognizer)
         val apps = Apps.all
         worker.execute {
-            val drawing = search.lesson(guesses, component, apps, shown) ?: return@execute
+            val lesson = search.lesson(guesses, component, apps, shown)
+            val drawing = lesson ?: guesses.firstOrNull { it.isNotEmpty() } ?: return@execute
             val points = Recognizer.normalize(drawing) ?: return@execute
-            main.post { store.learn(component, points + drawing.size.toFloat()) }
+            main.post {
+                // Read as the right letter, but another of its apps came first.
+                val habit = lesson == null && shown != null && shown != component && store.pickedAgain(component, shown)
+                if (lesson != null || habit) store.learn(component, points + drawing.size.toFloat())
+            }
         }
     }
 }

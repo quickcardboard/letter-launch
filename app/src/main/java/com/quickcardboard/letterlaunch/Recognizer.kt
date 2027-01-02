@@ -117,6 +117,7 @@ class Recognizer(private val templates: List<Template>, private val shortlist: I
             out[1] = s[2 * i - 1] + f * (s[2 * i + 1] - s[2 * i - 1])
         }
 
+        /** How different two normalized drawings are. Anything stored after the points is ignored. */
         fun distance(a: FloatArray, b: FloatArray): Float {
             val bestB = FloatArray(N) { Float.MAX_VALUE }
             var sum = 0f

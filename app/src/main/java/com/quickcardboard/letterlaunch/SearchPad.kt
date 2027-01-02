@@ -184,6 +184,8 @@ class SearchPad(context: Context) : InkView(context, { Store.get(context).waitMs
                         results = Retry.order(found)
                         best = found.firstOrNull()?.component
                         searched = apps.isNotEmpty()
+                        // The ring doesn't wait for icons. Most are at hand anyway.
+                        Icons.load(context, results.take(Ring.COUNT).map { it.component }, ::invalidate)
                         invalidate()
                     }
                     if (openWhenReady && asked == version) openTop() else runNext()
@@ -211,6 +213,7 @@ class SearchPad(context: Context) : InkView(context, { Store.get(context).waitMs
         val top = results.firstOrNull()
         if (top != null) {
             open(top)
+            store.accepted(top.component)
             Retry.opened(top.component, best, listOf(drawing))
         } else Toast.makeText(context, R.string.no_match, Toast.LENGTH_SHORT).show()
         reset()

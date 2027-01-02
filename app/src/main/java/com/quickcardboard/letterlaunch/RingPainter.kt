@@ -6,7 +6,6 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
-import android.graphics.drawable.Drawable
 import android.os.SystemClock
 import android.text.TextPaint
 import android.text.TextUtils
@@ -28,7 +27,6 @@ class RingPainter(private val context: Context) {
     }
 
     private val spots = LinkedHashMap<String, Spot>()
-    private val icons = HashMap<String, Drawable?>()
     private var last = 0L
 
     private var name = ""
@@ -38,6 +36,7 @@ class RingPainter(private val context: Context) {
     private var textAlpha = 0f
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val picture = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val sign = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
     private val label = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
@@ -116,11 +115,13 @@ class RingPainter(private val context: Context) {
 
     private fun drawSpot(canvas: Canvas, key: String, s: Spot) {
         val half = s.size / 2
-        // From a dark edge to a slightly wider white one.
+        val button = key == "${Ring.MORE}" || key == "${Ring.CANCEL}"
+        // Only the chosen one has an edge, in white. The buttons are discs that turn from dark to white.
         val tone = (255 * s.glow).roundToInt()
-        paint.color = Color.argb(((SHADE + (255 - SHADE) * s.glow) * s.alpha).roundToInt(), tone, tone, tone)
-        canvas.drawCircle(s.x, s.y, half + context.dp(3) + context.dp(1) * s.glow, paint)
-        if (key == "${Ring.MORE}" || key == "${Ring.CANCEL}") {
+        paint.color = if (button) Color.argb(((SHADE + (255 - SHADE) * s.glow) * s.alpha).roundToInt(), tone, tone, tone)
+            else Color.argb((255 * s.glow * s.alpha).roundToInt(), 255, 255, 255)
+        canvas.drawCircle(s.x, s.y, half + context.dp(4) * (if (button) 0.5f else s.glow), paint)
+        if (button) {
             sign.color = Color.argb((255 * s.alpha).roundToInt(), 255 - tone, 255 - tone, 255 - tone)
             if (key == "${Ring.MORE}") {
                 for (d in -1..1) canvas.drawCircle(s.x + d * half * 0.5f, s.y, half * 0.14f, sign)
@@ -132,22 +133,14 @@ class RingPainter(private val context: Context) {
             }
             return
         }
-        val icon = icons.getOrPut(key) {
-            Apps.icon(context, key)?.mutate()?.apply { setBounds(0, 0, context.dp(ICON), context.dp(ICON)) }
-        } ?: return
-        // Scaling the canvas rather than the icon keeps the movement free of rounding steps.
-        canvas.save()
-        canvas.translate(s.x - half, s.y - half)
-        canvas.scale(s.size / context.dp(ICON), s.size / context.dp(ICON))
-        icon.alpha = (255 * s.alpha).roundToInt()
-        icon.draw(canvas)
-        canvas.restore()
+        val icon = Icons.ready(context, key) ?: return
+        picture.alpha = (255 * s.alpha).roundToInt()
+        canvas.drawBitmap(icon, null, RectF(s.x - half, s.y - half, s.x + half, s.y + half), picture)
     }
 
     private companion object {
         const val EASE_MS = 65f
         const val STAGGER_MS = 18L
         const val SHADE = 170
-        const val ICON = 96
     }
 }

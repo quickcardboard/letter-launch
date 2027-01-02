@@ -1,7 +1,7 @@
 # Letter Launch
 
-A home screen for Android 10+ with nothing on it. Draw the first letters of an app's name on the
-wallpaper: matches appear whenever your finger pauses, most used first, and the top one opens when you stop.
+A see-through home screen widget for Android 10+. Draw the first letters of an app's name on it: matches
+appear whenever your finger pauses, most used first, and the top one opens when you lift your finger.
 The app has no internet permission. If Android's own backup is on, it includes the app's settings, app
 use and learned drawings, so they move to a new phone.
 
@@ -14,7 +14,7 @@ use and learned drawings, so they move to a new phone.
 - **Slide out to another app** and lift there to open that instead. The ring only changes when your finger
   pauses, never while it moves.
 - **Slide down to the dots and pause** to choose any other app, or **to the cross** to cancel.
-- **Hold** for all apps, settings and wallpaper.
+- **Hold** to pause drawing for 8 seconds, so the widget can be moved or resized.
 - Swipes, your own gestures and single letters can each be assigned an app.
 
 If you'd rather lift between strokes, move the slider in settings to add a wait before the app opens.
@@ -23,10 +23,9 @@ cancel.
 
 ### Learning
 
-When a drawing is misread and you slide to the right app, or choose it from the dots, the drawing is
-remembered for that app. This works for any shape, such as a plus for a calculator. Choosing a
-lower-ranked app for a letter that was read correctly teaches nothing, but does count as use. The latest
-five drawings per app are kept, and settings has a button to forget them.
+When you slide to an app, or choose it from the dots, and an app with another letter came first, the drawing
+is remembered at once. If both start with the same letter, it takes two picks in a row. Any shape works, such
+as a plus for a calculator. The latest choice wins, five drawings per app are kept, and settings can forget them.
 
 In the unit test, 20 people's misread letters are corrected once each. Their second attempt at the same
 letter then opens the right app 85% of the time, up from 46%, and their other letters are read as well as before.
@@ -42,13 +41,18 @@ usage access permission it also counts how often each app was opened over the la
 ### Wallpapers
 
 Sixteen designs in eight palettes, under Settings > Wallpaper. `Wallpapers.kt` draws them at the size of the
-screen, so there are no image files; the middle is kept plain for the drawing and the ring.
+screen, so there are no image files; the area under the clock is kept plain for the drawing and the ring.
 
-### Keeping another launcher
+### Icons
 
-The same pad is available as a see-through widget. Android widgets only receive taps, so either tap it
-to open a full-screen pad, or turn on `PadService`, an accessibility service that keeps an invisible
-drawing surface exactly over the widget. Hold the widget to pause this for 8 seconds and move it.
+Suggested apps can have their original icons, icons in the colours of the wallpaper palette, or a single
+colour. The last uses the app's own single-colour icon on Android 13+, or makes one.
+
+### How the widget can be drawn on
+
+Android widgets only receive taps. `PadService`, an accessibility service, keeps an invisible drawing surface
+exactly over the widget; the app explains step by step how to turn it on. Without it, tapping the widget opens
+a full-screen pad.
 
 ## Build
 

@@ -2,23 +2,21 @@ package com.quickcardboard.letterlaunch
 
 import android.app.Activity
 import android.app.AlertDialog
-import android.app.role.RoleManager
-import android.appwidget.AppWidgetManager
 import android.content.Intent
 import android.graphics.Typeface
 import android.os.Bundle
 import android.provider.Settings
 import android.view.Gravity
-import android.view.accessibility.AccessibilityManager
-import android.accessibilityservice.AccessibilityServiceInfo
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.RadioButton
+import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
-import android.widget.Toast
 import java.util.UUID
 
 /** Setup and assignments. */
@@ -46,18 +44,23 @@ class MainActivity : Activity() {
         list.removeAllViews()
         text(R.string.app_name, 28f)
         text(R.string.intro)
-        button(if (isHome()) R.string.home_change else R.string.home_set, ::chooseHome)
+        // Without this the widget can't be drawn on, so it comes before everything else.
+        if (!SetupActivity.canDraw(this)) {
+            heading(R.string.direct)
+            text(R.string.direct_off)
+            button(R.string.setup_start) { startActivity(Intent(this, SetupActivity::class.java)) }
+        }
         button(if (Apps.canSeeUsage(this)) R.string.usage_on else R.string.usage_off, ::explainUsage)
         waitSlider()
 
         heading(R.string.widget)
-        val hasWidget = AppWidgetManager.getInstance(this).getAppWidgetIds(PadWidget.component(this)).isNotEmpty()
-        button(if (hasWidget) R.string.add_another else R.string.add_widget, ::addWidget)
+        button(if (SetupActivity.hasWidget(this)) R.string.add_another else R.string.add_widget) { SetupActivity.addWidget(this) }
         button(R.string.try_pad) { startActivity(Intent(this, DrawActivity::class.java)) }
-
-        heading(R.string.direct)
-        text(if (directOn()) R.string.direct_on else R.string.direct_off)
-        button(if (directOn()) R.string.direct_settings else R.string.direct_enable, ::explainDirect)
+        if (SetupActivity.canDraw(this)) {
+            heading(R.string.direct)
+            text(R.string.direct_on)
+            button(R.string.direct_settings) { SetupActivity.openAccess(this) }
+        }
 
         list.addView(Switch(this).apply {
             setText(R.string.outline)
@@ -69,6 +72,9 @@ class MainActivity : Activity() {
 
         heading(R.string.menu_wallpaper)
         button(R.string.wallpaper_choose) { startActivity(Intent(this, WallpaperActivity::class.java)) }
+
+        heading(R.string.icons)
+        iconStyles()
 
         heading(R.string.learning)
         text(R.string.learning_note)
@@ -83,6 +89,29 @@ class MainActivity : Activity() {
         heading(R.string.letters)
         text(R.string.letters_note)
         Keys.LETTERS.forEach(::row)
+    }
+
+    private fun iconStyles() {
+        val samples = LinearLayout(this)
+        fun show() {
+            samples.removeAllViews()
+            for (app in Apps.all.sortedByDescending { it.uses }.take(6)) samples.addView(ImageView(this).apply {
+                setImageBitmap(Icons.get(context, app.component))
+            }, LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginEnd = dp(10) })
+        }
+        list.addView(RadioGroup(this).apply {
+            for (style in IconStyle.entries) addView(RadioButton(context).apply {
+                id = style.ordinal + 1
+                setText(style.label)
+                textSize = 16f
+                minHeight = dp(44)
+            })
+            check(store.iconStyle.ordinal + 1)
+            setOnCheckedChangeListener { _, id -> store.iconStyle = IconStyle.entries[id - 1]; show() }
+        })
+        samples.setPadding(0, dp(8), 0, dp(8))
+        list.addView(samples)
+        if (Apps.all.isEmpty()) Apps.refresh(this) { show() } else show()
     }
 
     private fun waitSlider() {
@@ -102,14 +131,6 @@ class MainActivity : Activity() {
                 override fun onStopTrackingTouch(bar: SeekBar) = Unit
             })
         })
-    }
-
-    private fun isHome() = getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_HOME)
-
-    private fun chooseHome() {
-        if (isHome()) startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
-        else startActivityForResult(getSystemService(RoleManager::class.java)
-            .createRequestRoleIntent(RoleManager.ROLE_HOME), 2)
     }
 
     private fun explainUsage() {
@@ -191,26 +212,6 @@ class MainActivity : Activity() {
                 val key = Keys.custom(UUID.randomUUID().toString())
                 store.rename(key, name.text.toString().trim().ifEmpty { getString(R.string.unnamed) })
                 teach(key)
-            }
-            .setNegativeButton(android.R.string.cancel, null).show()
-    }
-
-    private fun addWidget() {
-        val manager = AppWidgetManager.getInstance(this)
-        if (!manager.isRequestPinAppWidgetSupported ||
-            !manager.requestPinAppWidget(PadWidget.component(this), null, null)
-        ) Toast.makeText(this, R.string.add_by_hand, Toast.LENGTH_LONG).show()
-    }
-
-    private fun directOn() = getSystemService(AccessibilityManager::class.java)
-        .getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
-        .any { it.resolveInfo.serviceInfo.packageName == packageName }
-
-    private fun explainDirect() {
-        AlertDialog.Builder(this).setTitle(R.string.direct)
-            .setMessage(getString(R.string.service_description) + "\n\n" + getString(R.string.direct_blocked))
-            .setPositiveButton(R.string.open_settings) { _, _ ->
-                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
             }
             .setNegativeButton(android.R.string.cancel, null).show()
     }

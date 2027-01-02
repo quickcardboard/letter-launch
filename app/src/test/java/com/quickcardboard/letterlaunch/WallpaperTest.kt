@@ -14,13 +14,15 @@ import org.robolectric.annotation.GraphicsMode
 class WallpaperTest {
     /** White text and ink need at least 4.5:1 against everything from the clock down to the ring. */
     @Test fun `white stays readable on every design and palette`() {
+        val worst = HashMap<String, Double>()
         for (design in Wallpaper.entries) for ((n, colors) in Palette.ALL.withIndex()) {
             val b = design.render(108, 240, colors)
             for (y in 0 until 156 step 3) for (x in 0 until 108 step 3) {
                 val contrast = 1.05 / (Color.luminance(b.getPixel(x, y)) + 0.05)
-                assertTrue("$design, palette $n at $x, $y: $contrast", contrast >= 4.5)
+                if (contrast < 4.5) worst.merge("$design, palette $n", contrast, ::minOf)
             }
         }
+        assertTrue("$worst", worst.isEmpty())
     }
 
     @Test fun `every part is covered on any screen shape`() {

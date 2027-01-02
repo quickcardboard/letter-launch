@@ -70,9 +70,10 @@ class Search(private val lifted: Recognizer, private val joined: Recognizer) {
 
     /**
      * What to remember when the user picks [component] for a drawing, given the possible extents of
-     * its ink, most likely first. Null if the drawing was read well enough, and the app only ranked too low.
+     * its ink, most likely first. Null if the drawing was read well enough, and the app only ranked too low
+     * among others with the same letter. [shown] is the app that came first instead.
      */
-    fun lesson(guesses: List<List<Stroke>>, component: String, apps: List<SearchApp>): List<Stroke>? {
+    fun lesson(guesses: List<List<Stroke>>, component: String, apps: List<SearchApp>, shown: String? = null): List<Stroke>? {
         val app = apps.find { it.component == component }
         fun costs(drawing: List<Stroke>): (SearchApp) -> Float {
             val pieces = drawing.singleOrNull()?.let { cutUp(it, false) } ?: group(drawing, false)
@@ -85,6 +86,9 @@ class Search(private val lifted: Recognizer, private val joined: Recognizer) {
             .minByOrNull { (_, cost) -> app?.let(cost) ?: NO_MATCH } ?: return null
         val own = app?.let(cost) ?: NO_MATCH
         val initials = app?.starts.orEmpty().map { it.first() }
+        // Read as another letter, or read right but outvoted by habit: either way this is worth knowing.
+        val first = apps.find { it.component == shown }
+        if (first != null && first != app && first.starts.none { it.first() in initials }) return drawing
         // Well read means no other letter fits better. Names with the same initial get some slack, as a
         // plain C can look a little like the start of a longer word.
         val wellRead = own < NO_MATCH && apps.all { a ->
@@ -231,7 +235,7 @@ class Search(private val lifted: Recognizer, private val joined: Recognizer) {
         /** Credit per letter, since reading strokes as more letters otherwise adds up to a worse score. */
         private const val PER_LETTER = -0.15f
         /** How strongly neat ink outweighs a habit of opening some other app. */
-        private const val CERTAINTY = 45f
+        private const val CERTAINTY = 90f
 
         /** Credit for matching a learned drawing: a bit more than one letter gets. */
         private const val LEARNED = 0.13f

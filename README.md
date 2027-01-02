@@ -31,6 +31,9 @@ five drawings per app are kept, and settings has a button to forget them.
 In the unit test, 20 people's misread letters are corrected once each. Their second attempt at the same
 letter then opens the right app 85% of the time, up from 46%, and their other letters are read as well as before.
 
+If the wrong app opens and you draw again within 8 seconds, that app steps aside, the use isn't counted,
+and the drawing is remembered for the app that opens instead, once you stay there.
+
 ### Ranking
 
 "Most used" counts apps opened from Letter Launch, with older use fading over weeks. With the optional

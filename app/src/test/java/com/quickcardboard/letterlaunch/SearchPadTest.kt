@@ -29,6 +29,7 @@ class SearchPadTest {
     @Before fun setUp() {
         // Apps opened by one test mustn't change the order in the next.
         Store::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, null)
+        Retry.reset()
         activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val packages = shadowOf(activity.packageManager)
         for (name in listOf("Lens", "LinkedIn", "Lyft", "Zoom", "LZ Pro", "Uber", "TikTok", "Calculator")) {
@@ -343,6 +344,42 @@ class SearchPadTest {
         }
         val (a, b) = frames(true) to frames(false)
         assertEquals("in $a frames, out $b", true, a in 10..50 && b in 5..40)
+    }
+
+    @Test fun `an app that opened by mistake steps aside`() {
+        fun wait(seconds: Long) = shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(seconds))
+        val lens = Apps.all.first { it.label == "Lens" }.component
+        down(*l)
+        assertEquals("app.lens", lift())
+        assertEquals(1f, Store.get(activity).uses(lens), 0.01f)
+        wait(3)
+        down(*l)
+        assertEquals(0f, Store.get(activity).uses(lens), 0.01f)
+        assertEquals("Lens last", "Lens", shown().last())
+        assertEquals("com.quickcardboard.letterlaunch", lift())
+        wait(3)
+        down(*l)
+        assertEquals("nor the second one", "app.linkedin", lift())
+        // Staying there means it was right, and everything is back to normal.
+        wait(20)
+        refresh()
+        down(*l)
+        assertEquals("app.linkedin", lift())
+        wait(20)
+        down(*l)
+        assertEquals(5, shown().size)
+        assertEquals("LinkedIn", shown().first())
+    }
+
+    @Test fun `the right app on the second try is remembered`() {
+        Retry.opened("app.zoom/Main", "app.zoom/Main", emptyList())
+        Retry.begin(activity)
+        Retry.opened("app.lens/Main", "app.zoom/Main", listOf(listOf(floatArrayOf(0f, 0f, 0f, 50f, 0f, 100f, 60f, 100f))))
+        assertEquals(false, Store.get(activity).hasLearned())
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(20))
+        Retry.begin(activity)
+        waitFor { Store.get(activity).hasLearned() }
+        assertEquals(true, Store.get(activity).hasLearned())
     }
 
     @Test fun `only the latest drawings are kept`() {

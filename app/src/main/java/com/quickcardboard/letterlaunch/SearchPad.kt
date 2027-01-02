@@ -28,6 +28,8 @@ class SearchPad(context: Context) : InkView(context, { Store.get(context).waitMs
 
     private var results: List<SearchApp> = emptyList()
     private var searched = false
+    /** What would come first if no app had stepped aside. */
+    private var best: String? = null
 
     /** Counts changes to the ink, so late answers to old ink are dropped. */
     private var version = 0
@@ -60,6 +62,7 @@ class SearchPad(context: Context) : InkView(context, { Store.get(context).waitMs
     override fun onInk(strokes: List<Stroke>, unfinished: Boolean) {
         // A new drawing began before the last one could open its app, so let that one go.
         if (openWhenReady) reset()
+        if (drawing.isEmpty()) Retry.begin(context)
         drawing = strokes
         if (unfinished) {
             follow(strokes)
@@ -151,11 +154,12 @@ class SearchPad(context: Context) : InkView(context, { Store.get(context).waitMs
 
     private fun choose(i: Int) {
         if (i == Ring.CANCEL) return
+        Retry.chosen()
         if (i == Ring.MORE) {
-            PickActivity.start(context, guesses)
+            PickActivity.start(context, guesses, results.firstOrNull()?.component)
             onOpened()
         } else {
-            Learning.picked(context, results[i].component, guesses)
+            Learning.picked(context, results[i].component, guesses, results.first().component)
             open(results[i])
         }
     }
@@ -177,7 +181,8 @@ class SearchPad(context: Context) : InkView(context, { Store.get(context).waitMs
                 post {
                     busy = false
                     if (asked >= shownFrom && picked == null && !considered) {
-                        results = found
+                        results = Retry.order(found)
+                        best = found.firstOrNull()?.component
                         searched = apps.isNotEmpty()
                         invalidate()
                     }
@@ -204,7 +209,10 @@ class SearchPad(context: Context) : InkView(context, { Store.get(context).waitMs
             return
         }
         val top = results.firstOrNull()
-        if (top != null) open(top) else Toast.makeText(context, R.string.no_match, Toast.LENGTH_SHORT).show()
+        if (top != null) {
+            open(top)
+            Retry.opened(top.component, best, listOf(drawing))
+        } else Toast.makeText(context, R.string.no_match, Toast.LENGTH_SHORT).show()
         reset()
     }
 

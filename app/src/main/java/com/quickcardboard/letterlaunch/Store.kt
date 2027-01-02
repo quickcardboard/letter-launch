@@ -49,6 +49,10 @@ class Store private constructor(private val context: Context) {
     fun countUse(app: String) =
         usage.edit().putString(app, "${uses(app) + 1} ${System.currentTimeMillis()}").apply()
 
+    /** Takes back one use, for an app that opened by mistake. */
+    fun uncountUse(app: String) =
+        usage.edit().putString(app, "${(uses(app) - 1).coerceAtLeast(0f)} ${System.currentTimeMillis()}").apply()
+
     /** Flattened ComponentName assigned to [key]. */
     fun appFor(key: String): String? = prefs.getString("app/$key", null)
 

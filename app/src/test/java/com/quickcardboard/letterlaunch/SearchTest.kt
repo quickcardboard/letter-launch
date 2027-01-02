@@ -124,6 +124,31 @@ class SearchTest {
         assertEquals("Zoom", live.first())
     }
 
+    @Test fun `habit doesn't outvote a clear letter`() {
+        val mine = apps.map { SearchApp(it.label, it.component, when (it.label) { "Reddit" -> 80f; "Phone" -> 1f; else -> 0f }) }
+        var right = 0; var taught = 0; var then = 0
+        val again = read("/handwriting2.tsv")
+        for (w in writers.indices) for (c in "Pp") {
+            val ink = withoutLifting(write(writers[w], c.toString(), 0f))
+            val first = Search(lifted, joined).find(ink, mine).first().component
+            if (first == "Phone") { right++; continue }
+            val lesson = Search(lifted, joined).lesson(listOf(ink), "Phone", mine, first) ?: continue
+            taught++
+            val wiser = Recognizer(templates("joined.bin") + Template(Keys.app("Phone"), Recognizer.normalize(lesson)!!), Search.JOINED_SHORTLIST)
+            if (Search(lifted, wiser).find(withoutLifting(write(again[w], c.toString(), 0f)), mine).first().component == "Phone") then++
+        }
+        println("HABIT P opens Phone $right/40; $taught corrected, then right $then")
+        assertTrue("$right", right >= 34)
+        assertEquals("every correction teaches", 40 - right, taught)
+    }
+
+    @Test fun `a letter that was read right is taught when habit put another first`() {
+        val lens = SearchApp("Lens", "lens"); val lyft = SearchApp("Lyft", "lyft"); val zoom = SearchApp("Zoom", "z", 1e6f)
+        val all = listOf(lens, lyft, zoom)
+        assertEquals(null, search.lesson(listOf(listOf(l)), "lyft", all, "lens"))
+        assertTrue(search.lesson(listOf(listOf(l)), "lyft", all, "z") != null)
+    }
+
     @Test fun `correcting misread handwriting helps the next time`() {
         val plain = templates("joined.bin")
         val again = read("/handwriting2.tsv")

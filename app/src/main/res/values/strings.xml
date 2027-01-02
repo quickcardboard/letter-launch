@@ -204,4 +204,9 @@
     <string name="clock_add_by_hand">Your launcher can’t add it from here. Hold an empty spot on the home screen, choose Widgets, then DRWN.</string>
     <string name="clock_lock">On the lock screen</string>
     <string name="clock_lock_note">Newer Pixels have a page of widgets beside the lock screen. In the phone’s settings, open Display &amp; touch, Lock screen, and turn on “Widgets on lock screen”. Then swipe left on the lock screen, hold the page to edit it, and add DRWN’s clock.\n\nThe large clock on the lock screen itself belongs to Android, and apps can’t replace it. You can change its style under Wallpaper &amp; style.</string>
+    <string name="clock_line">One line</string>
+    <string name="clock_circle">Circle</string>
+    <string name="clock_words">Words</string>
+    <string name="clock_horizon">Horizon</string>
+    <string name="clock_needs">This one needs “Draw straight on the home screen” to be on, to stay on time. Until then, your home screen shows the Thin clock.</string>
 </resources>

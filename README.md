@@ -68,7 +68,8 @@ screen that never takes touches.
 
 ### Clock
 
-A second widget shows the time in one of five styles, in the colour of the line. Tapping it opens the phone's
+A second widget shows the time in one of nine styles, in the colour of the line. Four of them are drawn anew every
+minute by the accessibility service: One line, Circle, Words and Horizon. Tapping it opens the phone's
 clock app.
 
 ### Gestures

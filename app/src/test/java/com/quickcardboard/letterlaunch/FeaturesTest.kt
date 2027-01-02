@@ -207,14 +207,68 @@ class FeaturesTest {
         for (style in ClockStyle.entries) {
             store.clockStyle = style
             val frame = android.widget.FrameLayout(activity)
-            val view = ClockWidget.views(activity).apply(activity, frame)
+            val view = ClockWidget.views(activity, style, 560, 320).apply(activity, frame)
             val texts = all(view).filterIsInstance<android.widget.TextClock>()
-            assertEquals(View.VISIBLE, view.findViewById<View>(R.id.date).visibility)
+            if (style.drawn) assertTrue("read aloud", ":" in view.findViewById<View>(R.id.picture).contentDescription)
+            else assertEquals(View.VISIBLE, view.findViewById<View>(R.id.date).visibility)
             for (t in texts) assertEquals("$style", Color.RED, t.currentTextColor)
             if (style == ClockStyle.HANDS) assertEquals(Color.RED, view.findViewById<android.widget.AnalogClock>(R.id.hands).hourHandTintList!!.defaultColor)
             view.performClick()
             assertEquals("$style", clock, shadowOf(activity).nextStartedActivity.component)
         }
+    }
+
+    @Test fun `the time in words`() {
+        fun said(h: Int, m: Int) = ClockArt.said(h * 60 + m).let { "${it.first} ${it.second}" }
+        assertEquals("ten twenty-four", said(10, 24))
+        assertEquals("three forty-five", said(15, 45))
+        assertEquals("seven o’clock", said(19, 0))
+        assertEquals("twelve oh one", said(0, 1))
+        assertEquals("twelve thirty", said(12, 30))
+        assertEquals("eleven twelve", said(23, 12))
+        assertEquals("every minute has its own words", 720, (0 until 1440).map(ClockArt::said).toSet().size)
+    }
+
+    @Test fun `drawn clocks stay inside the widget at every minute`() {
+        for (style in ClockStyle.entries.filter { it.drawn }) for ((w, h) in listOf(300 to 150, 150 to 300)) for (minute in 0 until 1440 step if (style == ClockStyle.WORDS) 1 else 7) {
+            val b = ClockArt(Color.WHITE, Color.RED, minute % 2 == 0).draw(style, w, h, minute, "WED 30 SEP", 14f)
+            val row = IntArray(w); val column = IntArray(h)
+            for (y in listOf(0, h - 1)) { b.getPixels(row, 0, w, 0, y, w, 1); assertTrue("$style $minute", row.all { it == 0 }) }
+            // A hairline may reach the sides, but not text.
+            if (style != ClockStyle.HORIZON) for (x in listOf(0, w - 1)) { b.getPixels(column, 0, 1, x, 0, 1, h); assertTrue("$style $minute", column.all { it == 0 }) }
+        }
+    }
+
+    @Test fun `a drawn clock is replaced every minute, and never left standing`() {
+        val widgets = shadowOf(android.appwidget.AppWidgetManager.getInstance(activity))
+        store.clockStyle = ClockStyle.LINE
+        val id = widgets.createWidget(ClockWidget::class.java, R.layout.clock_thin)
+        fun picture() = widgets.getViewFor(id).findViewById<View>(R.id.picture)
+        assertNull("without the service it is a clock that runs by itself", picture())
+
+        val service = Robolectric.buildService(PadService::class.java).create().get()
+        PadService::class.java.getDeclaredMethod("onServiceConnected").apply { isAccessible = true }.invoke(service)
+        assertFalse(", " in picture().contentDescription)
+        fun later(event: String) {
+            activity.sendBroadcast(Intent(event))
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+        }
+        // The date shows that it was drawn anew.
+        store.clockDate = true
+        later(Intent.ACTION_TIME_TICK)
+        assertTrue(", " in picture().contentDescription)
+
+        val power = shadowOf(activity.getSystemService(android.os.PowerManager::class.java))
+        power.setIsInteractive(false)
+        store.clockDate = false
+        later(Intent.ACTION_TIME_TICK)
+        assertTrue("not while the screen is off", ", " in picture().contentDescription)
+        power.setIsInteractive(true)
+        later(Intent.ACTION_SCREEN_ON)
+        assertFalse("but as soon as it is on", ", " in picture().contentDescription)
+
+        service.onUnbind(null)
+        assertNull(picture())
     }
 
     @Test fun `a launcher that adds the clock is told to keep it`() {

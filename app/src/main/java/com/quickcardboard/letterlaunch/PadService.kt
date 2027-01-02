@@ -29,9 +29,12 @@ class PadService : AccessibilityService() {
     private var shownAt: Rect? = null
     private var pausedUntil = 0L
     private var home: String? = null
+    private val ticker = ClockWidget.Companion.Ticker()
 
     override fun onServiceConnected() {
         running = this
+        ticker.start(this)
+        ClockWidget.refresh(this)
         Apps.refresh(this)
         pad = SearchPad(this).apply {
             onTap = {
@@ -60,6 +63,8 @@ class PadService : AccessibilityService() {
 
     override fun onUnbind(intent: Intent?): Boolean {
         running = null
+        runCatching { unregisterReceiver(ticker) } // May never have started.
+        ClockWidget.refresh(this)
         handler.removeCallbacksAndMessages(null)
         place(null)
         return super.onUnbind(intent)

@@ -46,18 +46,19 @@ class ClockActivity : PageActivity() {
 
     override fun render() {
         preview.removeAllViews()
-        preview.addView(ClockWidget.views(this).apply(this, preview))
+        preview.addView(ClockWidget.views(this, store.clockStyle, dp(280), dp(180)).apply(this, preview))
         text(R.string.clock, 24f)
-        val styles = LinearLayout(this)
-        for (style in ClockStyle.entries) styles.addView(Button(this).apply {
-            setText(style.label)
-            textSize = 12f
-            setPadding(0, 0, 0, 0)
-            isSelected = store.clockStyle == style
-            alpha = if (isSelected) 1f else 0.65f
-            setOnClickListener { store.clockStyle = style; changed() }
-        }, LinearLayout.LayoutParams(0, -2, 1f))
-        list.addView(styles)
+        for (kind in ClockStyle.entries.partition { it.drawn }.toList()) list.addView(LinearLayout(this).apply {
+            for (style in kind) addView(Button(context).apply {
+                setText(style.label)
+                textSize = 12f
+                setPadding(0, 0, 0, 0)
+                isSelected = store.clockStyle == style
+                alpha = if (isSelected) 1f else 0.65f
+                setOnClickListener { store.clockStyle = style; changed() }
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+        })
+        if (store.clockStyle.drawn && !SetupActivity.canDraw(this)) text(R.string.clock_needs)
         switch(R.string.clock_date, store.clockDate) { store.clockDate = it; changed() }
         color(R.string.clock_color, store.clockColor) { store.clockColor = it; changed() }
         text(R.string.clock_note)
